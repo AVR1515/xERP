@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { uuidv7 } from '../../common/uuid';
 import { PG_POOL } from '../../db/db.module';
 import { AuditService } from '../audit/audit.service';
+import { LicenseService } from '../licensing/license.service';
 import type { AuthUser } from '../iam/iam.service';
 
 export type Table = 'org_legal_entities' | 'org_branches' | 'org_departments';
@@ -32,7 +33,7 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
  */
 @Injectable()
 export class OrgService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly license: LicenseService) {}
 
   // ---- companies ----------------------------------------------------------------
 
@@ -52,6 +53,7 @@ export class OrgService {
 
   async createCompany(user: AuthUser, input: { code: string; name: string; baseCurrency?: string; country?: string; timezone?: string; fiscalYearStartMonth?: number }) {
     if (user.companyAccess !== 'all') throw new ForbiddenException('Creating companies requires instance-wide access');
+    await this.license.assertCompanyCapacity();
     const id = uuidv7();
     try {
       await this.pool.query(

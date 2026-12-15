@@ -32,6 +32,8 @@ export const PERMISSIONS = [
   { code: 'workflow.policies.manage', description: 'Configure approval policies' },
   { code: 'workflow.requests.read', description: 'View approval requests and history' },
   { code: 'workflow.requests.submit', description: 'Submit, decide, cancel and delegate approvals (decisions still require being a step approver)' },
+  { code: 'licensing.license.read', description: 'View licence status and limits' },
+  { code: 'licensing.license.manage', description: 'Install licences' },
   { code: 'audit.log.read', description: 'View the audit log' },
 ] as const;
 

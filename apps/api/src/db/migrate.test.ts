@@ -1,10 +1,11 @@
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
+import { createPool } from './pool';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../config';
 import { migrate, rollbackAll } from './migrate';
 
 const name = `xerp_mig_${Date.now()}`;
-const admin = new Pool({ connectionString: loadConfig().DATABASE_URL });
+const admin = createPool(loadConfig().DATABASE_URL);
 let pool: Pool;
 
 describe('migrations', () => {
@@ -12,7 +13,7 @@ describe('migrations', () => {
     await admin.query(`CREATE DATABASE ${name}`);
     const url = new URL(loadConfig().DATABASE_URL);
     url.pathname = `/${name}`;
-    pool = new Pool({ connectionString: url.toString() });
+    pool = createPool(url.toString());
   });
   afterAll(async () => {
     await pool.end();

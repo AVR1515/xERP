@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { uuidv7 } from '../../common/uuid';
 import { loadConfig } from '../../config';
 import { PG_POOL } from '../../db/db.module';
+import { LicenseService } from '../licensing/license.service';
 import { AuditService } from '../audit/audit.service';
 import { DUMMY_HASH, hashPassword, passwordPolicyIssues, verifyPassword } from './passwords';
 import { decryptSecret, encryptSecret } from './crypto-secrets';
@@ -19,7 +20,7 @@ const LOCK_MINUTES = 15;
 @Injectable()
 export class IamService {
   private readonly config = loadConfig();
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly license: LicenseService) {}
 
   // ---- authentication -------------------------------------------------------
 
@@ -238,6 +239,7 @@ export class IamService {
 
   async createUser(input: { email: string; fullName: string; password: string; mustChangePassword?: boolean }) {
     this.assertPolicy(input.password);
+    await this.license.assertUserCapacity();
     const id = uuidv7();
     try {
       await this.pool.query(
@@ -255,6 +257,7 @@ export class IamService {
 
   /** Account for a person who signs in through an external provider: no local password. */
   async createExternalUser(email: string, fullName: string) {
+    await this.license.assertUserCapacity();
     const id = uuidv7();
     try {
       await this.pool.query('INSERT INTO iam_users (id, email, full_name, password_hash, must_change_password) VALUES ($1, $2, $3, NULL, false)', [id, email.trim(), fullName]);
@@ -274,6 +277,7 @@ export class IamService {
 
   async updateUser(id: string, patch: { fullName?: string; status?: 'active' | 'disabled'; version: number }) {
     const before = await this.getUser(id);
+    if (patch.status === 'active' && before.status !== 'active') await this.license.assertUserCapacity();
     const r = await this.pool.query(
       `UPDATE iam_users SET full_name = COALESCE($2, full_name), status = COALESCE($3, status), version = version + 1, updated_at = now()
        WHERE id = $1 AND version = $4 AND deleted_at IS NULL`,

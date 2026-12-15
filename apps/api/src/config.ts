@@ -7,6 +7,8 @@ const schema = z.object({
   JWT_SECRET: z.string().default('dev-only-secret-change-me-before-production-00'),
   SECRETS_KEY: z.string().min(16).optional(),
   PUBLIC_URL: z.string().url().default('http://localhost:5173'),
+  LICENSE_PUBLIC_KEY: z.string().optional(),
+  LICENSE_PUBLIC_KEY_FILE: z.string().optional(),
   STORAGE_DIR: z.string().default('./data/files'),
   MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(500).default(25),
   SMTP_URL: z.string().optional(),

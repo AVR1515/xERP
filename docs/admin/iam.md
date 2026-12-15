@@ -14,3 +14,7 @@
   Set `PUBLIC_URL` to the externally visible address: it forms the redirect/ACS URLs (`/api/v1/auth/sso/callback`, `/api/v1/auth/saml/<id>/acs`) registered at the identity provider.
 - Set `SECRETS_KEY` (32+ random characters) to encrypt provider and TOTP secrets; otherwise `JWT_SECRET` is used. Changing it makes stored secrets unreadable.
 - Enabled providers appear as buttons on the sign-in page; LDAP providers switch the form to directory credentials.
+
+## Licence
+Install the licence under *Administration → Licence* (or `POST /api/v1/license`). The installation must carry the vendor public key
+(`LICENSE_PUBLIC_KEY_FILE=/path/license-public.pem`). Without a licence the system runs in evaluation mode (core modules only).

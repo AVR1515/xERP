@@ -102,5 +102,14 @@ Generic, attachable to any record by `(entityType, entityId)`; every query is co
 - **Delegation**: a user delegates to another for a date range and can revoke it. **Escalation**: `escalateOverdue()` runs every 5 minutes, once per step.
 - **Integration**: `ApprovalsService.onDecision(fn)` lets the owning module react to approved/rejected/cancelled; approvers and requesters get in-app + e-mail notifications.
 
+## T1.10 Licensing (`/license`)
+- Licence = `base64url(JSON).base64url(Ed25519 signature)`, verified **offline** against the vendor public key (`LICENSE_PUBLIC_KEY` or `LICENSE_PUBLIC_KEY_FILE`).
+  Payload: customer, licensed `modules`, `maxUsers`, `maxCompanies`, `issuedAt`, `expiresAt`, `graceDays` (default 30).
+- Vendor tooling: `node scripts/license-tool.mjs keygen|sign|inspect`. The private key never ships with the product.
+- States: `valid`, `grace` (past expiry, still works, warns), `expired` (licensed modules and user/company changes blocked), `evaluation` (no licence: core only, 25 users / 5 companies), `invalid` (bad signature/missing key/clock turned back).
+- Core platform modules (iam, org, locale, audit, platform, workflow, licensing) never need a licence entry. Business modules mark controllers with `@RequireModule('gl')`; the global `LicenseGuard` answers 403 when not licensed.
+- Caps enforced on create/enable user, external provisioning and create company; installing a licence smaller than current usage is refused. `GET /license/modules` feeds the UI.
+- `lic_clock` remembers the latest time seen; a clock more than a day behind marks the licence invalid.
+
 ## Later tasks (details added when started)
-T1.10 licensing, T1.11 UI shell, T1.12 admin UI.
+T1.11 UI shell, T1.12 admin UI.
