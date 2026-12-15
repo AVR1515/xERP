@@ -7,3 +7,10 @@
 - Contactos, direcciones (principal por tipo) y cuentas bancarias (ruta ABA con dígito verificador; número de cuenta cifrado, solo últimos 4; revelar = permiso + auditoría).
 - Clasificaciones: etiquetas (T1.6, `entityType=party`) y campos personalizados (T1.8).
 - UI: módulo *Datos maestros → Clientes y proveedores* (lista con filtros por rol, alta, ficha).
+
+## T2.2 Catálogo de productos y servicios (`/catalog`)
+- **Unidades**: familias con una unidad raíz y unidades derivadas con factor exacto (decimal.js, redondeo half-even a 10 decimales); sin cadenas; `GET /catalog/convert` convierte dentro de una familia y rechaza entre familias. Empaques por producto (`caja = 24 EA`) sobrescriben la conversión genérica.
+- **Categorías** jerárquicas y **atributos** con lista de opciones.
+- **Productos**: tipos `goods | service | non_stock`, SKU único (insensible a mayúsculas, compartido con variantes), compra/venta, soft delete, bloqueo optimista.
+- **Variantes**: el producto declara sus atributos de variante; cada variante debe fijar exactamente esos atributos con opciones válidas y la combinación es única. Los atributos y la unidad base quedan congelados cuando ya existen variantes/empaques/códigos.
+- **Códigos de barras**: EAN-13 / UPC-A con dígito verificador GS1, Code 128; únicos por empresa; `GET /catalog/barcodes/:code` para lectores.

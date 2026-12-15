@@ -145,6 +145,17 @@ export const en = {
   'parties.bank': 'Bank accounts',
   'parties.primary': 'Primary',
 
+  'nav.products': 'Products & services',
+  'products.title': 'Products & services',
+  'products.new': 'New product',
+  'products.type': 'Type',
+  'products.type.goods': 'Goods',
+  'products.type.service': 'Service',
+  'products.type.non_stock': 'Non-stock',
+  'products.category': 'Category',
+  'products.uom': 'Unit',
+  'products.variants': 'Variants',
+
   'nav.overview': 'Overview',
   'nav.home': 'Home',
   'nav.finance': 'Finance',

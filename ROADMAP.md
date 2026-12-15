@@ -125,7 +125,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 
 ### FASE 2 — Datos maestros
 - [x] **T2.1** Terceros unificados (cliente, proveedor, empleado, otro): datos legales, EIN/SSN/NIF PR (cifrados), contactos, direcciones, cuentas bancarias, clasificaciones. · needs: Fase 1
-- [ ] **T2.2** Catálogo de productos/servicios: tipos, categorías, variantes, unidades y conversiones, códigos de barras, atributos. · needs: Fase 1
+- [x] **T2.2** Catálogo de productos/servicios: tipos, categorías, variantes, unidades y conversiones, códigos de barras, atributos. · needs: Fase 1
 - [ ] **T2.3** Condiciones de pago, listas de precios, métodos de pago, términos de entrega. · needs: T2.1, T2.2
 - [ ] **T2.4** Importación/exportación masiva (CSV/Excel) con validación, previsualización, errores por fila, deshacer. · needs: T2.1, T2.2
 - [ ] **T2.5** Detección de duplicados y fusión de registros con trazabilidad. · needs: T2.1

@@ -146,6 +146,17 @@ export const es: Record<Key, string> = {
   'parties.bank': 'Cuentas bancarias',
   'parties.primary': 'Principal',
 
+  'nav.products': 'Productos y servicios',
+  'products.title': 'Productos y servicios',
+  'products.new': 'Nuevo producto',
+  'products.type': 'Tipo',
+  'products.type.goods': 'Bien',
+  'products.type.service': 'Servicio',
+  'products.type.non_stock': 'Sin inventario',
+  'products.category': 'Categoría',
+  'products.uom': 'Unidad',
+  'products.variants': 'Variantes',
+
   'nav.overview': 'General',
   'nav.home': 'Inicio',
   'nav.finance': 'Finanzas',
