@@ -135,7 +135,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T3.2** Calendario contable y periodos (abrir/cerrar/bloquear por módulo). · needs: T3.1
 - [x] **T3.3** Asientos manuales: borrador→aprobación→posteo, validación débito=crédito, multimoneda, adjuntos. · needs: T3.1, T3.2, T1.9
 - [x] **T3.4** **Motor de contabilización por eventos**: reglas configurables que convierten eventos de otros módulos en asientos; reproducible e idempotente. · needs: T3.3 · **Done when:** un evento de prueba genera su asiento correcto y reintentarlo no duplica.
-- [ ] **T3.5** Reversos, asientos recurrentes y de ajuste, reclasificaciones, revaluación de moneda extranjera. · needs: T3.3
+- [x] **T3.5** Reversos, asientos recurrentes y de ajuste, reclasificaciones, revaluación de moneda extranjera. · needs: T3.3
 - [ ] **T3.6** Mayor, balanza de comprobación, balance general, estado de resultados, drill-down hasta el documento origen. · needs: T3.3
 - [ ] **T3.7** Cierres mensual/anual (cierre de resultados, saldos iniciales). · needs: T3.5, T3.6 · **Done when:** un año de datos semilla cierra y el balance cuadra.
 

@@ -37,3 +37,13 @@
 - **Vista previa** sin escribir nada: `POST /gl/events/preview` devuelve líneas, balance y si se aceptaría hoy.
 - **Rechazos**: regla que no cuadra para el evento, montos negativos (usar el lado opuesto), cuenta/centro/fondo inexistente, ninguna regla aplicable.
 - Permisos: `gl.posting.read|manage`, `gl.events.read|submit`.
+
+## T3.5 — Reversos, recurrentes, ajustes, reclasificaciones y revaluación
+
+- **Reverso** (`POST /gl/journals/:id/reverse {date}`, `gl.journals.reverse`): solo asientos contabilizados, una vez, nunca sobre otro reverso ni antes de la fecha original; publica el espejo (débito↔crédito, misma moneda y tipo de cambio, `kind = reversal`, `reverses_id`) y enlaza el original (`reversed_by_id`, único cambio permitido por el trigger de inmutabilidad). Si el periodo destino no está abierto falla sin dejar nada.
+- **Reverso automático**: `auto_reverse_on` en el asiento (accruals): `processAutoReversals` publica los vencidos (cada 15 min fuera de pruebas y `POST /gl/journals/process-auto-reversals`); si la fecha original ya no se puede usar, reintenta con la fecha actual; los que fallan se informan y se reintentan.
+- **Ajustes**: `kind = adjusting` + `adjustmentPeriod` publican en el **periodo 13** de ajustes (T3.2), nunca en el regular.
+- **Reclasificación** (`POST /gl/journals/reclass`): mueve un monto entre cuentas/centros de costo/fondos/dimensiones; el sentido (débito/crédito) se deduce del saldo normal de la cuenta origen; queda como borrador y sigue el flujo normal de aprobación.
+- **Recurrentes** (`gl_recurring_templates`, `/gl/recurring`): semanal/mensual/trimestral/anual con día ancla (31 → 28/29 en meses cortos), fecha fin, pausa, `autoPost` (publica) o borrador para revisión, `autoReverse` (reverso el primer día del mes siguiente). `run` pone al día las ocurrencias vencidas en orden; cada una es idempotente (`recurring` + `<plantilla>:<fecha>`); un fallo (p. ej. periodo cerrado) se guarda en `last_error`, no avanza `next_run` y se reintenta.
+- **Revaluación de moneda extranjera** (`POST /gl/revaluation`): cuentas marcadas `is_fx_revalue` se reexpresan por moneda al tipo de cierre (`valor extranjero × tasa − saldo base`); asiento `revaluation` contra la cuenta de ganancia/pérdida no realizada, con reverso automático al día siguiente (cada corrida parte del saldo a tipo histórico). Garantías: `dryRun`, idempotente por (`asOf`, libro), bloquea si existe una revaluación anterior sin revertir y falla explícitamente si falta algún tipo de cambio.
+- Permisos: `gl.journals.reverse`, `gl.recurring.read|manage`, `gl.revaluation.run`.

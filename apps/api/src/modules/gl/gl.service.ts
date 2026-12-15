@@ -7,9 +7,9 @@ import { buildTree, checkDimensions, checkParent, defaultNormal, STANDARD_US, wo
 
 const dup = (e: unknown, msg: string) => { if ((e as { code?: string }).code === '23505') throw new ConflictException(msg); throw e; };
 const CONTRA: Record<string, Side> = { '1250': 'credit', '1590': 'credit', '4900': 'debit' };
-const ACC = 'id, code, name, parent_id, type, normal_balance, is_postable, is_control, description, status, version';
+const ACC = 'id, code, name, parent_id, type, normal_balance, is_postable, is_control, is_fx_revalue, description, status, version';
 
-export interface AccountInput { code: string; name: string; parentId?: string | null; type: AccountType; normalBalance?: Side; isPostable?: boolean; isControl?: boolean; description?: string | null; status?: 'active' | 'inactive' }
+export interface AccountInput { code: string; name: string; parentId?: string | null; type: AccountType; normalBalance?: Side; isPostable?: boolean; isControl?: boolean; isFxRevalue?: boolean; description?: string | null; status?: 'active' | 'inactive' }
 
 @Injectable()
 export class GlService {
@@ -78,8 +78,8 @@ export class GlService {
     await this.checkTree(companyId, null, i.type, i.parentId, postable);
     const id = uuidv7();
     try {
-      await this.pool.query(`INSERT INTO gl_accounts (id, company_id, code, name, parent_id, type, normal_balance, is_postable, is_control, description, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [id, companyId, i.code, i.name, i.parentId ?? null, i.type, i.normalBalance ?? defaultNormal(i.type), postable, i.isControl ?? false, i.description ?? null, i.status ?? 'active']);
+      await this.pool.query(`INSERT INTO gl_accounts (id, company_id, code, name, parent_id, type, normal_balance, is_postable, is_control, description, status, is_fx_revalue) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [id, companyId, i.code, i.name, i.parentId ?? null, i.type, i.normalBalance ?? defaultNormal(i.type), postable, i.isControl ?? false, i.description ?? null, i.status ?? 'active', i.isFxRevalue ?? false]);
     } catch (e) { dup(e, 'An account with that code already exists'); }
     const a = await this.getAccount(companyId, id);
     await this.audit.record({ entity: 'gl_account', entityId: id, action: 'create', after: a, companyId });
@@ -95,9 +95,9 @@ export class GlService {
     try {
       const r = await this.pool.query(
         `UPDATE gl_accounts SET code = COALESCE($3, code), name = COALESCE($4, name), parent_id = $5, type = $6, normal_balance = COALESCE($7, normal_balance), is_postable = $8,
-                is_control = COALESCE($9, is_control), description = COALESCE($10, description), status = COALESCE($11, status), version = version + 1, updated_at = now()
+                is_control = COALESCE($9, is_control), description = COALESCE($10, description), status = COALESCE($11, status), is_fx_revalue = COALESCE($13, is_fx_revalue), version = version + 1, updated_at = now()
           WHERE id = $1 AND company_id = $2 AND version = $12 AND deleted_at IS NULL`,
-        [id, companyId, i.code ?? null, i.name ?? null, parentId ?? null, type, i.normalBalance ?? (i.type ? defaultNormal(i.type) : null), postable, i.isControl ?? null, i.description ?? null, i.status ?? null, i.version]);
+        [id, companyId, i.code ?? null, i.name ?? null, parentId ?? null, type, i.normalBalance ?? (i.type ? defaultNormal(i.type) : null), postable, i.isControl ?? null, i.description ?? null, i.status ?? null, i.version, i.isFxRevalue ?? null]);
       if (!r.rowCount) throw new ConflictException('The account was modified by someone else; reload and retry');
     } catch (e) { dup(e, 'An account with that code already exists'); }
     const a = await this.getAccount(companyId, id);

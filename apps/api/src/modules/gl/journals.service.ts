@@ -12,8 +12,9 @@ import { lineShapeErrors, toBase, type LineIn } from './journal-rules';
 import { PeriodsService } from './periods.service';
 
 export const JOURNAL_ENTITY = 'gl_journal';
-export interface JournalInput { bookId?: string; entryDate: string; description: string; currency?: string; exchangeRate?: string; lines: LineIn[] }
-const COLS = 'id, book_id, number, status, entry_date, period_id, description, currency, exchange_rate, total_debit, total_credit, source, source_ref, approval_id, reversed_by_id, reverses_id, created_by, posted_by, posted_at, version, created_at';
+export type JournalKind = 'standard' | 'adjusting' | 'reclass' | 'reversal' | 'recurring' | 'revaluation' | 'closing';
+export interface JournalInput { bookId?: string; entryDate: string; description: string; currency?: string; exchangeRate?: string; kind?: JournalKind; adjustmentPeriod?: boolean; autoReverseOn?: string | null; lines: LineIn[] }
+const COLS = 'id, book_id, number, status, entry_date, period_id, description, currency, exchange_rate, total_debit, total_credit, source, source_ref, approval_id, reversed_by_id, reverses_id, kind, adjustment_period, auto_reverse_on, created_by, posted_by, posted_at, version, created_at';
 const day = (v: Date | string) => (typeof v === 'string' ? v : v.toISOString().slice(0, 10));
 
 @Injectable()
@@ -81,7 +82,7 @@ export class JournalsService implements OnModuleInit {
   }
 
   // ---- draft CRUD --------------------------------------------------------------------
-  async createDraft(companyId: string, userId: string | null, i: JournalInput, opts: { source?: string; sourceRef?: string } = {}) {
+  async createDraft(companyId: string, userId: string | null, i: JournalInput, opts: { source?: string; sourceRef?: string; reversesId?: string } = {}) {
     const { base, cur } = await this.currencyInfo(companyId, i.currency);
     const shape = lineShapeErrors(i.lines, cur.decimals); if (shape.length) throw new BadRequestException(shape);
     const rate = await this.resolveRate(companyId, base.code, cur.code, i.entryDate, i.exchangeRate);
@@ -91,8 +92,8 @@ export class JournalsService implements OnModuleInit {
     const c = await this.pool.connect();
     try {
       await c.query('BEGIN');
-      await c.query(`INSERT INTO gl_journals (id, company_id, book_id, entry_date, description, currency, exchange_rate, total_debit, total_credit, source, source_ref, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [id, companyId, bookId, i.entryDate, i.description, cur.code, rate, conv.totalDebit, conv.totalCredit, opts.source ?? 'manual', opts.sourceRef ?? null, userId]);
+      await c.query(`INSERT INTO gl_journals (id, company_id, book_id, entry_date, description, currency, exchange_rate, total_debit, total_credit, source, source_ref, created_by, kind, adjustment_period, auto_reverse_on, reverses_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [id, companyId, bookId, i.entryDate, i.description, cur.code, rate, conv.totalDebit, conv.totalCredit, opts.source ?? 'manual', opts.sourceRef ?? null, userId, i.kind ?? 'standard', !!i.adjustmentPeriod, i.autoReverseOn ?? null, opts.reversesId ?? null]);
       await this.writeLines(c, id, conv.lines);
       await this.audit.record({ entity: JOURNAL_ENTITY, entityId: id, action: 'create', after: { description: i.description, entryDate: i.entryDate, lines: conv.lines.length }, companyId }, c);
       await c.query('COMMIT');
@@ -108,8 +109,9 @@ export class JournalsService implements OnModuleInit {
   async updateDraft(companyId: string, id: string, i: Partial<JournalInput> & { version: number }) {
     const cur = await this.get(companyId, id);
     if (cur.status !== 'draft' && cur.status !== 'rejected') throw new ConflictException(`A ${cur.status.replace('_', ' ')} journal cannot be edited`);
-    if (cur.source !== 'manual') throw new ConflictException('System-generated journals cannot be edited');
+    if (cur.source !== 'manual' && cur.source !== 'recurring') throw new ConflictException('System-generated journals cannot be edited');
     const next: JournalInput = {
+      kind: i.kind ?? cur.kind, adjustmentPeriod: i.adjustmentPeriod ?? cur.adjustment_period, autoReverseOn: i.autoReverseOn === undefined ? (cur.auto_reverse_on ? day(cur.auto_reverse_on) : null) : i.autoReverseOn,
       entryDate: i.entryDate ?? day(cur.entry_date), description: i.description ?? cur.description, currency: i.currency ?? cur.currency, exchangeRate: i.exchangeRate ?? (i.currency && i.currency !== cur.currency ? undefined : cur.exchange_rate),
       lines: i.lines ?? cur.lines.map((l: Record<string, string | null>) => ({ accountId: l.account_id!, description: l.description, debit: l.debit!, credit: l.credit!, costCenterId: l.cost_center_id, fundId: l.fund_id, dimensions: l.dimensions as unknown as Record<string, string> })),
     };
@@ -121,9 +123,9 @@ export class JournalsService implements OnModuleInit {
     const c = await this.pool.connect();
     try {
       await c.query('BEGIN');
-      const r = await c.query(`UPDATE gl_journals SET book_id = $3, entry_date = $4, description = $5, currency = $6, exchange_rate = $7, total_debit = $8, total_credit = $9, status = 'draft', version = version + 1, updated_at = now()
+      const r = await c.query(`UPDATE gl_journals SET book_id = $3, entry_date = $4, description = $5, currency = $6, exchange_rate = $7, total_debit = $8, total_credit = $9, kind = $11, adjustment_period = $12, auto_reverse_on = $13, status = 'draft', version = version + 1, updated_at = now()
                                 WHERE id = $1 AND company_id = $2 AND version = $10 AND status IN ('draft', 'rejected') AND deleted_at IS NULL`,
-        [id, companyId, bookId, next.entryDate, next.description, curInfo.code, rate, conv.totalDebit, conv.totalCredit, i.version]);
+        [id, companyId, bookId, next.entryDate, next.description, curInfo.code, rate, conv.totalDebit, conv.totalCredit, i.version, next.kind, !!next.adjustmentPeriod, next.autoReverseOn ?? null]);
       if (!r.rowCount) throw new ConflictException('The journal was modified by someone else; reload and retry');
       await this.writeLines(c, id, conv.lines);
       await this.audit.record({ entity: JOURNAL_ENTITY, entityId: id, action: 'update', after: { lines: conv.lines.length, entryDate: next.entryDate }, companyId }, c);
@@ -151,7 +153,8 @@ export class JournalsService implements OnModuleInit {
     const td = j.lines.reduce((a: number, l: { debit_base: string }) => a + Number(l.debit_base), 0), tc = j.lines.reduce((a: number, l: { credit_base: string }) => a + Number(l.credit_base), 0);
     if (!(td > 0) || Math.abs(td - tc) > 1e-9) errors.push(`Debits (${j.total_debit}) and credits (${j.total_credit}) must be equal and greater than zero`);
     const date = day(j.entry_date);
-    const p = await this.periods.check(companyId, date, 'gl'); if (!p.ok) errors.push(p.reason!);
+    const p = await this.periods.check(companyId, date, 'gl', !!j.adjustment_period); if (!p.ok) errors.push(p.reason!);
+    if (j.auto_reverse_on && j.auto_reverse_on <= j.entry_date) errors.push('The automatic reversal date must be after the entry date');
     for (const l of j.lines as { line_no: number; account_id: string; cost_center_id: string | null; fund_id: string | null; dimensions: Record<string, string> }[]) {
       const e = await this.gl.validateLine(companyId, l.account_id, { costCenterId: l.cost_center_id, fundId: l.fund_id, dimensions: l.dimensions }, date, j.source === 'manual');
       errors.push(...e.map((m) => `Line ${l.line_no}: ${m}`));
@@ -202,7 +205,7 @@ export class JournalsService implements OnModuleInit {
    * Creates, validates, approves and posts a system-generated journal in one step (posting engine, T3.4).
    * Idempotent per (source, sourceRef): a second call returns the journal already posted. Nothing is left behind on failure.
    */
-  async postSystem(companyId: string, i: JournalInput, opts: { source: string; sourceRef: string }) {
+  async postSystem(companyId: string, i: JournalInput, opts: { source: string; sourceRef: string; reversesId?: string }) {
     const existing = (await this.q('SELECT id FROM gl_journals WHERE company_id = $1 AND source = $2 AND source_ref = $3 AND deleted_at IS NULL', [companyId, opts.source, opts.sourceRef]))[0];
     if (existing) return this.get(companyId, existing.id);
     const j = await this.createDraft(companyId, null, i, opts);
@@ -220,7 +223,7 @@ export class JournalsService implements OnModuleInit {
     if (j.status !== 'approved') throw new ConflictException(j.status === 'posted' ? 'The journal is already posted' : 'Only approved journals can be posted');
     const errors = await this.validate(companyId, j); if (errors.length) throw new BadRequestException(errors);
     const date = day(j.entry_date);
-    const period = await this.periods.assertPostable(companyId, date, 'gl');
+    const period = await this.periods.assertPostable(companyId, date, 'gl', !!j.adjustment_period);
     const c = await this.pool.connect();
     try {
       await c.query('BEGIN');
@@ -232,4 +235,51 @@ export class JournalsService implements OnModuleInit {
     } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
     return this.get(companyId, id);
   }
+
+  // ---- reversals, auto-reversals, reclassifications (T3.5) --------------------------------------
+  /** Posts the mirror image of a posted journal on `date` and links the two. Reversals themselves cannot be reversed. */
+  async reverse(companyId: string, userId: string | null, id: string, i: { date: string; description?: string }) {
+    const j = await this.get(companyId, id);
+    if (j.status !== 'posted') throw new ConflictException('Only posted journals can be reversed');
+    if (j.reversed_by_id) throw new ConflictException('The journal has already been reversed');
+    if (j.reverses_id || j.kind === 'reversal') throw new ConflictException('A reversal cannot be reversed; post a new entry instead');
+    if (i.date < day(j.entry_date)) throw new BadRequestException('The reversal date cannot precede the original entry');
+    const input: JournalInput = {
+      bookId: j.book_id, entryDate: i.date, description: (i.description ?? `Reversal of ${j.number}: ${j.description}`).slice(0, 500), currency: j.currency, exchangeRate: String(j.exchange_rate), kind: 'reversal',
+      lines: (j.lines as Record<string, string | null>[]).map((l) => ({ accountId: l.account_id!, description: l.description, debit: l.credit!, credit: l.debit!, costCenterId: l.cost_center_id, fundId: l.fund_id, dimensions: l.dimensions as unknown as Record<string, string> })),
+    };
+    const rev = await this.postSystem(companyId, input, { source: 'reversal', sourceRef: id, reversesId: id });
+    await this.pool.query('UPDATE gl_journals SET reversed_by_id = $2 WHERE id = $1', [id, rev.id]);
+    await this.audit.record({ entity: JOURNAL_ENTITY, entityId: id, action: 'reverse', after: { reversalId: rev.id, reversalNumber: rev.number, date: i.date }, companyId });
+    return rev;
+  }
+
+  /** Posts the automatic reversals that have come due (accruals, revaluations). A failure is retried on the next run, dated today. */
+  async processAutoReversals(asOf: string, companyId?: string): Promise<{ reversed: number; failed: { id: string; error: string }[] }> {
+    const due = await this.q(`SELECT id, company_id, to_char(auto_reverse_on, 'YYYY-MM-DD') AS on_date FROM gl_journals WHERE status = 'posted' AND reversed_by_id IS NULL AND auto_reverse_on IS NOT NULL AND auto_reverse_on <= $1 AND deleted_at IS NULL ${companyId ? 'AND company_id = $2' : ''} ORDER BY auto_reverse_on LIMIT 200`, companyId ? [asOf, companyId] : [asOf]);
+    let reversed = 0; const failed: { id: string; error: string }[] = [];
+    for (const d of due) {
+      const attempt = async (date: string) => this.reverse(d.company_id, null, d.id, { date, description: undefined });
+      try { await attempt(d.on_date); reversed++; }
+      catch (e1) {
+        try { if (d.on_date === asOf) throw e1; await attempt(asOf); reversed++; }
+        catch (e) { failed.push({ id: d.id, error: [(e as { getResponse?: () => { message?: unknown } }).getResponse?.()?.message ?? (e as Error).message].flat().join('; ') }); }
+      }
+    }
+    return { reversed, failed };
+  }
+
+  /** Moves `amount` between accounts / cost centers / funds / dimensions as a draft that follows the normal approval path. */
+  async reclassify(companyId: string, userId: string, i: { date: string; description: string; amount: string; currency?: string; from: ReclassSide; to: ReclassSide }) {
+    const from = (await this.q('SELECT normal_balance FROM gl_accounts WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL', [i.from.accountId, companyId]))[0];
+    if (!from) throw new BadRequestException('Source account not found');
+    const fromSide = from.normal_balance === 'debit' ? 'credit' : 'debit'; // taking the amount out of the source
+    const toSide = fromSide === 'credit' ? 'debit' : 'credit';
+    return this.createDraft(companyId, userId, {
+      entryDate: i.date, description: i.description, currency: i.currency, kind: 'reclass',
+      lines: [{ ...i.from, description: i.description, [fromSide]: i.amount }, { ...i.to, description: i.description, [toSide]: i.amount }],
+    });
+  }
 }
+
+export interface ReclassSide { accountId: string; costCenterId?: string | null; fundId?: string | null; dimensions?: Record<string, string> }
