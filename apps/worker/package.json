@@ -1,0 +1,20 @@
+{
+  "name": "@xerp/worker",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "lint": "eslint --config ../../eslint.config.mjs src",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "bullmq": "^6.7.14",
+    "ioredis": "^6.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "vitest": "^5.1.2"
+  }
+}

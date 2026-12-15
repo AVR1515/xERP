@@ -10,7 +10,11 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U xerp" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
     env:
+      REDIS_URL: redis://localhost:6379
       DATABASE_URL: postgres://xerp:xerp@localhost:5432/xerp
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +24,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm --filter @xerp/api build && pnpm --filter @xerp/web gen:api && git diff --exit-code apps/web/src/api/schema.d.ts
       - run: pnpm test
       - run: pnpm build
       - run: pnpm audit --prod --audit-level=high

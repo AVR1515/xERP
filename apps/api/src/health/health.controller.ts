@@ -1,7 +1,12 @@
 import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
 import type { Pool } from 'pg';
 import { PG_POOL } from '../db/db.module';
+
+export class ReadyDto {
+  @ApiProperty({ example: 'ok' }) status!: string;
+  @ApiProperty({ example: 'up' }) database!: string;
+}
 
 @ApiTags('system')
 @Controller('health')
@@ -16,6 +21,7 @@ export class HealthController {
 
   /** Readiness: the database answers. */
   @Get('ready')
+  @ApiOkResponse({ type: ReadyDto })
   async ready() {
     try {
       await this.pool.query('SELECT 1');

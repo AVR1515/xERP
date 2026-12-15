@@ -24,6 +24,13 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-xerp}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-xerp}
     depends_on: { db: { condition: service_healthy } }
+  worker:
+    build: { context: .., dockerfile: deploy/Dockerfile.worker }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+    depends_on: [redis]
   web:
     build: { context: .., dockerfile: deploy/Dockerfile.web }
     restart: unless-stopped

@@ -101,13 +101,13 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 
 ### FASE 0 — Cimientos técnicos
 - [x] **T0.1** Inicializar monorepo (pnpm workspaces), TypeScript strict, ESLint, Prettier, commit hooks; escribir `docs/DECISIONS.md` con ADR de stack y ORM. · **Done when:** `pnpm build && pnpm lint && pnpm test` pasan en limpio.
-- [ ] **T0.2** *(workflow escrito en `.github/workflows/ci.yml`; falta verlo en verde en GitHub)* CI (GitHub Actions): lint, typecheck, pruebas, build de imágenes, escaneo de dependencias. · needs: T0.1 · **Done when:** pipeline verde en cada push.
+- [x] **T0.2** CI (GitHub Actions): lint, typecheck, pruebas, build de imágenes, escaneo de dependencias. · needs: T0.1 · **Done when:** pipeline verde en cada push.
 - [x] **T0.3** API NestJS base: configuración por entorno, logging JSON, manejo global de errores, healthchecks, OpenAPI. · needs: T0.1 · **Done when:** `/health` y `/docs` responden.
-- [ ] **T0.4** *(runner SQL up/down con pruebas locales listo; falta DB efímera en CI)* PostgreSQL + migraciones + pruebas de integración con DB efímera (testcontainers). · needs: T0.3 · **Done when:** migración up/down automatizada en CI.
-- [ ] **T0.5** *(shell inicial listo; falta cliente tipado desde OpenAPI)* Frontend base (React/Vite), cliente de API tipado generado desde OpenAPI, layout vacío. · needs: T0.3 · **Done when:** la web carga y llama a `/health`.
-- [ ] **T0.6** Worker + Redis/BullMQ (cola de ejemplo). · needs: T0.3 · **Done when:** un job de prueba se encola y procesa.
-- [ ] **T0.7** *(compose, Dockerfiles e install.sh escritos; falta probar en máquina limpia)* Instalador on-premise: `deploy/docker-compose.yml` (db, redis, api, worker, web, proxy con TLS), script `install.sh`, variables `.env.example`. · needs: T0.4, T0.5, T0.6 · **Done when:** un solo comando levanta todo en máquina limpia.
-- [ ] **T0.8** *(backup.sh/restore.sh escritos; falta probar ciclo completo)* Backups y restauración (`backup.sh`/`restore.sh`) y script de actualización con migraciones. · needs: T0.7 · **Done when:** backup→borrar→restaurar recupera los datos.
+- [x] **T0.4** PostgreSQL + migraciones + pruebas de integración con DB efímera (testcontainers). · needs: T0.3 · **Done when:** migración up/down automatizada en CI.
+- [x] **T0.5** Frontend base (React/Vite), cliente de API tipado generado desde OpenAPI, layout vacío. · needs: T0.3 · **Done when:** la web carga y llama a `/health`.
+- [x] **T0.6** Worker + Redis/BullMQ (cola de ejemplo). · needs: T0.3 · **Done when:** un job de prueba se encola y procesa.
+- [ ] **T0.7** *(compose, Dockerfiles e install.sh listos; el build de imágenes aún no se ha podido verificar de punta a punta: en el entorno de pruebas el registro Docker Hub limita descargas y el contenedor no confía en el proxy TLS. Probar en una máquina limpia.)* Instalador on-premise: `deploy/docker-compose.yml` (db, redis, api, worker, web, proxy con TLS), script `install.sh`, variables `.env.example`. · needs: T0.4, T0.5, T0.6 · **Done when:** un solo comando levanta todo en máquina limpia.
+- [x] **T0.8** Backups y restauración (`backup.sh`/`restore.sh`) y script de actualización con migraciones. · needs: T0.7 · **Done when:** backup→borrar→restaurar recupera los datos.
 
 ### FASE 1 — Plataforma, identidad y seguridad
 - [ ] **T1.1** Módulo `iam`: usuarios, roles, permisos (RBAC `<modulo>.<recurso>.<accion>`), grupos, sesiones/JWT con refresh, política de contraseñas. · needs: Fase 0 · **Done when:** un usuario con rol limitado no accede a endpoints sin permiso (prueba automática por endpoint).

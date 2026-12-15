@@ -1,0 +1,16 @@
+FROM node:22-alpine AS build
+RUN corepack enable
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
+COPY apps/worker/package.json apps/worker/
+RUN pnpm install --frozen-lockfile --filter @xerp/worker...
+COPY apps/worker apps/worker
+RUN pnpm --filter @xerp/worker build && pnpm --filter @xerp/worker deploy --prod /out
+
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build /out/node_modules node_modules
+COPY --from=build /app/apps/worker/dist dist
+USER node
+CMD ["node", "dist/main.js"]

@@ -1,18 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
+import { api } from './api/client';
 import { NAV } from './nav';
 
-interface Ready {
-  status: string;
-  database: string;
-}
-
 function useReady() {
-  return useQuery<Ready>({
+  return useQuery({
     queryKey: ['health-ready'],
     queryFn: async () => {
-      const res = await fetch('/health/ready');
-      if (!res.ok) throw new Error('unavailable');
-      return res.json();
+      const { data, error } = await api.GET('/health/ready');
+      if (error || !data) throw new Error('unavailable');
+      return data;
     },
     refetchInterval: 15000,
     retry: false,
