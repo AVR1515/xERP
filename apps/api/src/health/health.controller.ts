@@ -2,6 +2,7 @@ import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/co
 import { ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
 import type { Pool } from 'pg';
 import { PG_POOL } from '../db/db.module';
+import { Public } from '../modules/iam/permissions';
 
 export class ReadyDto {
   @ApiProperty({ example: 'ok' }) status!: string;
@@ -9,6 +10,7 @@ export class ReadyDto {
 }
 
 @ApiTags('system')
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}

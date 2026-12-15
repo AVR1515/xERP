@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { loadConfig } from './config';
 import { DbModule } from './db/db.module';
+import { IamModule } from './modules/iam/iam.module';
 import { HealthController } from './health/health.controller';
 
 @Module({
@@ -13,6 +14,7 @@ import { HealthController } from './health/health.controller';
       },
     }),
     DbModule,
+    IamModule,
   ],
   controllers: [HealthController],
 })

@@ -110,7 +110,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T0.8** Backups y restauración (`backup.sh`/`restore.sh`) y script de actualización con migraciones. · needs: T0.7 · **Done when:** backup→borrar→restaurar recupera los datos.
 
 ### FASE 1 — Plataforma, identidad y seguridad
-- [ ] **T1.1** Módulo `iam`: usuarios, roles, permisos (RBAC `<modulo>.<recurso>.<accion>`), grupos, sesiones/JWT con refresh, política de contraseñas. · needs: Fase 0 · **Done when:** un usuario con rol limitado no accede a endpoints sin permiso (prueba automática por endpoint).
+- [x] **T1.1** Módulo `iam`: usuarios, roles, permisos (RBAC `<modulo>.<recurso>.<accion>`), grupos, sesiones/JWT con refresh, política de contraseñas. · needs: Fase 0 · **Done when:** un usuario con rol limitado no accede a endpoints sin permiso (prueba automática por endpoint).
 - [ ] **T1.2** Autenticación empresarial: 2FA (TOTP), LDAP/Active Directory, OIDC y SAML (configurables por instalación). · needs: T1.1 · **Done when:** login por cada método probado con proveedor simulado.
 - [ ] **T1.3** Módulo `org`: empresas, entidades legales, sucursales, departamentos; contexto de empresa activo en cada request. · needs: T1.1 · **Done when:** datos de una empresa jamás visibles desde otra (prueba de aislamiento).
 - [ ] **T1.4** Localización base: i18n (en-US, es), monedas, tasas de cambio, zonas horarias, formatos de fecha/número, calendario fiscal. · needs: T1.3
