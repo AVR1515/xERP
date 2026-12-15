@@ -54,3 +54,19 @@
 
 **Permisos**: `ar.settings.manage`, `ar.documents.read/create/post/void`, `ar.receipts.read/create/void`, `ar.applications.manage`.
 **Pruebas**: `modules/ar/ar.test.ts` (10).
+
+## T4.5 — Cobranza
+
+**Migración** `0027_ar_collections.sql`: `ar_collection_settings`, `ar_credit_limits`, `ar_reminders`, `ar_late_fees`.
+
+**Antigüedad de saldos** `GET /ar/aging?asOf&customerId`: por cliente y moneda, cubetas corriente / 1–30 / 31–60 / 61–90 / 90+, total y créditos sin aplicar (recibos y notas de crédito); totales por moneda.
+
+**Lista de trabajo** `GET /ar/collections/worklist`: clientes con saldo vencido, ordenados por días de mora, con nivel de cobranza, último recordatorio, bloqueo y exposición de crédito.
+
+**Recordatorios**: `PUT /ar/collections/settings` define el calendario (niveles y días de mora, p. ej. 1/15/30/60). `POST /ar/collections/reminders/run {asOf, dryRun, locale}` encola un recordatorio por factura y nivel (idempotente; solo escala a niveles superiores), con texto en inglés o español y tono creciente. Se marcan `sent`/`cancelled`; el envío real (correo) queda fuera del núcleo y consume la cola.
+
+**Cargos por mora**: `POST /ar/collections/late-fees/run`. Cargo = máx(monto fijo, % del saldo abierto), con tope y días de gracia; una vez por factura y mes (`UNIQUE(invoice_id, period_key)`); redondeo half-even. Se generan **notas de débito en borrador** (sin impuesto) para revisión y contabilización normal; las notas de débito nunca generan cargos propios. Requiere cuenta de ingreso postable.
+
+**Límites de crédito**: `PUT /ar/customers/:id/credit {creditLimit, onHold, holdReason}`; `GET` devuelve exposición (facturas y notas de débito abiertas − notas de crédito − recibos sin aplicar, en moneda base), disponible y permiso. Al validar/enviar una factura se rechaza si el cliente está en retención o si la excede el límite; `creditEnforcement=false` lo desactiva. Las notas de crédito no se bloquean.
+
+**Permisos**: `ar.collections.read`, `ar.collections.manage`. **Pruebas**: `modules/ar/collections.test.ts` (10).

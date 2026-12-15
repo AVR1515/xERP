@@ -14,6 +14,7 @@ import { TermsService } from '../masterdata/terms.service';
 import { NumberingService } from '../platform/numbering.service';
 import { TaxService } from '../tax/tax.service';
 import { ApprovalsService, type Decision } from '../workflow/approvals.service';
+import { CreditService } from './credit.service';
 import { aging, BUCKETS, computeLines, journalLines, openAmount, runStatement, type ArKind, type ArLineIn, type Bucket, type StmtTx } from './ar-rules';
 
 export const AR_ENTITY = 'ar_document';
@@ -28,7 +29,7 @@ export interface ArDoc { id: string; customer_id: string; customer_name?: string
 export class ArService implements OnModuleInit {
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly gl: GlService, private readonly periods: PeriodsService, private readonly journals: JournalsService, private readonly posting: PostingService,
-    private readonly locale: LocaleService, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService, private readonly terms: TermsService, private readonly tax: TaxService,
+    private readonly locale: LocaleService, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService, private readonly terms: TermsService, private readonly tax: TaxService, private readonly credit: CreditService,
   ) {}
   private q(sql: string, p: unknown[]) { return this.pool.query(sql, p).then((r) => r.rows); }
   onModuleInit() { this.approvals.onDecision((d) => this.onDecision(d)); }
@@ -159,6 +160,10 @@ export class ArService implements OnModuleInit {
     for (const l of d.lines as { line_no: number; account_id: string; cost_center_id: string | null; fund_id: string | null; dimensions: Record<string, string> }[])
       errors.push(...(await this.gl.validateLine(companyId, l.account_id, { costCenterId: l.cost_center_id, fundId: l.fund_id, dimensions: l.dimensions }, day(d.gl_date as string)!, true)).map((m) => `Line ${l.line_no}: ${m}`));
     for (const t of d.taxes as { jurisdiction: string; amount: string; account_id: string | null }[]) if (D(t.amount).gt(0) && !t.account_id) errors.push(`Sales tax ${t.jurisdiction}: the rate has no liability account`);
+    if (d.kind === 'invoice') {
+      const cr = await this.credit.check(companyId, String(d.customer_id), D(d.total).times(Number(d.exchange_rate)));
+      if (!cr.allowed && cr.reason) errors.push(cr.reason);
+    }
     return errors;
   }
   async check(companyId: string, id: string) { const errors = await this.validate(companyId, await this.get(companyId, id)); return { ok: !errors.length, errors }; }

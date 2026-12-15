@@ -61,6 +61,8 @@ export const PERMISSIONS = [
   { code: 'ar.receipts.read', description: 'View customer receipts' },
   { code: 'ar.receipts.create', description: 'Record customer receipts and apply them to invoices' },
   { code: 'ar.receipts.void', description: 'Void customer receipts' },
+  { code: 'ar.collections.read', description: 'View receivables aging, the collections worklist and reminders' },
+  { code: 'ar.collections.manage', description: 'Configure collections, run reminders and late fees, set credit limits and holds' },
   { code: 'ar.applications.manage', description: 'Apply and unapply receipts and credit notes' },
   { code: 'licensing.license.read', description: 'View licence status and limits' },
   { code: 'licensing.license.manage', description: 'Install licences' },
