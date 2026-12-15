@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { Key } from '../i18n/en';
 
-export type GroupId = 'overview' | 'finance' | 'operations' | 'people' | 'governance' | 'administration';
+export type GroupId = 'overview' | 'masterdata' | 'finance' | 'operations' | 'people' | 'governance' | 'administration';
 
 /**
  * Everything the shell needs to know about a module. Adding a module to the product means adding ONE file,

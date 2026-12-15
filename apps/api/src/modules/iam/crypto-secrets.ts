@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { loadConfig } from '../../config';
 
 /** AES-256-GCM for secrets at rest (TOTP seeds, client secrets, bind passwords). Key comes from SECRETS_KEY, else JWT_SECRET. */
@@ -20,4 +20,9 @@ export function decryptSecret(stored: string): string {
   const d = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
   d.setAuthTag(Buffer.from(tag, 'base64url'));
   return Buffer.concat([d.update(Buffer.from(ct, 'base64url')), d.final()]).toString('utf8');
+}
+
+/** Deterministic keyed hash for looking up / de-duplicating sensitive values (tax IDs) without storing them in clear. */
+export function blindIndex(value: string): string {
+  return createHmac('sha256', key()).update(value).digest('hex');
 }

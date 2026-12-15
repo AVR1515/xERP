@@ -34,6 +34,9 @@ export const PERMISSIONS = [
   { code: 'workflow.requests.submit', description: 'Submit, decide, cancel and delegate approvals (decisions still require being a step approver)' },
   { code: 'licensing.license.read', description: 'View licence status and limits' },
   { code: 'licensing.license.manage', description: 'Install licences' },
+  { code: 'md.parties.read', description: 'View customers, suppliers, employees and other parties' },
+  { code: 'md.parties.manage', description: 'Create and edit parties, contacts, addresses and bank accounts' },
+  { code: 'md.parties.reveal', description: 'See full tax IDs and bank account numbers (audited)' },
   { code: 'audit.log.read', description: 'View the audit log' },
 ] as const;
 

@@ -5,6 +5,7 @@ import { DbModule } from './db/db.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { LocaleModule } from './modules/locale/locale.module';
 import { LicensingModule } from './modules/licensing/licensing.module';
+import { MasterdataModule } from './modules/masterdata/masterdata.module';
 import { WorkflowModule } from './modules/workflow/workflow.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { OrgModule } from './modules/org/org.module';
@@ -27,6 +28,7 @@ import { HealthController } from './health/health.controller';
     LocaleModule,
     PlatformModule,
     WorkflowModule,
+    MasterdataModule,
   ],
   controllers: [HealthController],
 })

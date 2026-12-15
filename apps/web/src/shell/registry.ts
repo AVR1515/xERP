@@ -3,6 +3,7 @@ import type { GroupId, ModuleDef } from './module';
 
 export const GROUPS: { id: GroupId; label: Key }[] = [
   { id: 'overview', label: 'nav.overview' },
+  { id: 'masterdata', label: 'nav.masterdata' },
   { id: 'finance', label: 'nav.finance' },
   { id: 'operations', label: 'nav.operations' },
   { id: 'people', label: 'nav.people' },
