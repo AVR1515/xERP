@@ -63,7 +63,20 @@ export class PostingService {
   }
 
   // ---- building a journal from an event --------------------------------------------------
-  private async build(companyId: string, ev: EventInput): Promise<{ rule: { id: string; name: string }; input: JournalInput }> {
+  /**
+   * Sub-ledger modules (AP, AR, banks…) post events that already carry their journal lines in `payload._journal`
+   * ({ description, lines }): the line count depends on the document, so no configurable rule can express it.
+   * They still travel through the engine: recorded, idempotent, auditable and retryable like any other event.
+   */
+  private async direct(companyId: string, ev: EventInput, dj: { description?: string; lines?: LineIn[]; adjustmentPeriod?: boolean }): Promise<{ rule: { id: string | null; name: string }; input: JournalInput }> {
+    if (!Array.isArray(dj.lines) || dj.lines.length < 2) throw new BadRequestException('The event carries fewer than two journal lines');
+    const base = (await this.q('SELECT base_currency FROM org_companies WHERE id = $1', [companyId]))[0].base_currency as string;
+    return { rule: { id: null, name: 'direct' }, input: { entryDate: ev.date, description: (dj.description || `${ev.eventType} ${ev.sourceRef}`).slice(0, 500), currency: ev.currency ?? base, exchangeRate: ev.exchangeRate, adjustmentPeriod: dj.adjustmentPeriod, lines: dj.lines } };
+  }
+
+  private async build(companyId: string, ev: EventInput): Promise<{ rule: { id: string | null; name: string }; input: JournalInput }> {
+    const dj = (ev.payload as { _journal?: { description?: string; lines?: LineIn[]; adjustmentPeriod?: boolean } })._journal;
+    if (dj) return this.direct(companyId, ev, dj);
     const rules = await this.q(`SELECT ${RULE_COLS} FROM gl_posting_rules WHERE company_id = $1 AND event_type = $2 AND active AND deleted_at IS NULL ORDER BY priority, created_at`, [companyId, ev.eventType]);
     if (!rules.length) throw new BadRequestException(`No posting rule exists for event ${ev.eventType}`);
     const rule = rules.find((r) => matches(r.conditions as Condition[], ev.payload));

@@ -12,3 +12,17 @@
 - **Datos semilla** (`POST /tax/seed-standard`, idempotente): PR, FL (+ Miami-Dade), TX, CA, NY (+ NYC), OR. **Las tasas son ilustrativas; deben verificarse antes de usarse en producción.**
 - Permisos: `tax.rates.read/manage`, `tax.exemptions.read/manage`, `tax.settings.manage`, `tax.calc.run`.
 - Fuera de alcance de T4.1: precios con impuesto incluido, tasas por producto específico (se resuelve con códigos de impuesto) y reportes (T4.7).
+
+## T4.2 — Cuentas por pagar (`modules/ap`)
+
+- **Documentos** (`/ap/documents`): `invoice`, `debit_note` (cargo adicional del proveedor), `credit_note` y `prepayment` (anticipo). Estados: borrador → pendiente de aprobación → aprobado → contabilizado (o rechazado / anulado).
+- **Cabecera y líneas**: proveedor (debe tener el rol de proveedor y estar activo), número del proveedor (`supplier_ref`), fechas de documento, contable y de vencimiento (calculada con las condiciones de pago o igual a la fecha), moneda y tipo de cambio, líneas con cuenta del GL, centro de costo, fondo y dimensiones. **Factura duplicada**: el mismo proveedor no puede repetir número (sin distinguir mayúsculas) para el mismo tipo de documento.
+- **Impuestos**: el impuesto cobrado por el proveedor se captura por línea (`taxAmount`) y forma parte del costo y de lo que se debe al proveedor. Con `selfAssessUseTax` + `shipTo` se autoliquida el **use tax** con el motor de T4.1 (Dr gasto / Cr cuenta del impuesto por pagar); no se permite combinar ambos en la misma línea.
+- **Retención**: `withholdingRate` (fracción) sobre el subtotal; el pasivo con el proveedor se reduce y se acredita la cuenta de retenciones por pagar.
+- **Aprobaciones**: política de flujo de trabajo `ap_document` por monto; sin política se aprueba automáticamente. Quien envía no puede aprobar.
+- **Contabilización**: solo por eventos. El motor de T3.4 ahora acepta eventos de subauxiliares con su asiento en `payload._journal` (`ap.document.posted`), de modo que siguen siendo idempotentes (por documento), auditables y reintentables. Numeración correlativa sin huecos `AP-{YYYY}-{N:6}` al contabilizar. Las notas de crédito reflejan el asiento de la factura; el anticipo debita *Anticipos a proveedores*.
+- **Aplicaciones** (`POST /ap/applications`): una nota de crédito o un anticipo se aplica contra facturas del mismo proveedor y moneda; no puede exceder el crédito disponible ni el saldo abierto. Nota de crédito: solo subauxiliar (ambos están en CxP). Anticipo: asiento `ap.prepayment.applied` (Dr CxP / Cr Anticipos). El anticipo en sí sigue pendiente de pago (T4.3).
+- **Anulación**: un documento contabilizado sin aplicaciones ni pagos se anula revirtiendo su asiento.
+- **Partidas abiertas** (`GET /ap/suppliers/:id/open-items`): saldos por pagar y créditos disponibles, base de los lotes de pago (T4.3) y de la antigüedad (T4.7).
+- Configuración (`/ap/settings`): cuenta de control de CxP, de anticipos y de retenciones. Permisos: `ap.settings.manage`, `ap.documents.read/create/post/void`, `ap.applications.manage`.
+- Pendiente / fuera de alcance: deshacer aplicaciones, diferencias cambiarias realizadas, recepción de tres vías (Fase de compras).

@@ -6,6 +6,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { LocaleModule } from './modules/locale/locale.module';
 import { LicensingModule } from './modules/licensing/licensing.module';
 import { TaxModule } from './modules/tax/tax.module';
+import { ApModule } from './modules/ap/ap.module';
 import { GlModule } from './modules/gl/gl.module';
 import { MasterdataModule } from './modules/masterdata/masterdata.module';
 import { WorkflowModule } from './modules/workflow/workflow.module';
@@ -33,6 +34,7 @@ import { HealthController } from './health/health.controller';
     MasterdataModule,
     GlModule,
     TaxModule,
+    ApModule,
   ],
   controllers: [HealthController],
 })
