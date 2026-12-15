@@ -39,3 +39,18 @@
 - **1099** (`GET /ap/tax-forms/1099?year=`): pagos efectuados en el año calendario a proveedores marcados, sobre el umbral (por defecto $600 hasta 2025 y $2,000 desde pagos de 2026; configurable con `threshold`, verificar contra la norma vigente). **480.6A/B** (`GET /ap/tax-forms/480?year=`): 480.6A (sujetos a retención) con monto bruto, pagado y retenido (retención proporcional al pago); 480.6B (no sujetos) sobre un umbral configurable (500 por defecto). Los números de identificación salen enmascarados; solo con `ap.taxforms.export` se obtiene CSV con el número completo (auditado). Los pagos anulados se excluyen y se avisa de proveedores sin número fiscal.
 - Permisos: `ap.bank.read/manage`, `ap.payments.read/create/release/void`, `ap.taxforms.read/manage/export`.
 - Fuera de alcance: descuentos por pronto pago, devoluciones ACH (T4.6 conciliación), cuentas de ahorro (código 32), archivos específicos de cada banco, e-file de 1099/480.6 (SURI).
+
+## T4.4 — Cuentas por cobrar (AR)
+
+**Migración** `0026_ar.sql`: `ar_settings`, `ar_documents` (factura, nota de débito, nota de crédito), `ar_document_lines`, `ar_document_taxes` (con certificado de exención), `ar_receipts`, `ar_applications`.
+
+**Flujo**: borrador → validar → (aprobación opcional, entidad `ar_document`) → contabilizar → anular (reversa). El impuesto de venta/IVU se calcula con el motor T4.1 (`direction: 'sale'`, dirección de envío, exenciones del cliente); `taxMode: 'none'` lo omite.
+
+**Contabilización** (solo por eventos): `ar.document.posted` (Dr CxC / Cr ingresos por línea / Cr impuesto por tasa; las notas de crédito se espejan) y `ar.receipt.posted` (Dr banco / Cr CxC). Numeración `INV-{YYYY}-{N:6}`, `CN-…`, `RCP-…`.
+
+**Aplicaciones**: recibos y notas de crédito se aplican a facturas (`/ar/applications`) sin efecto en el mayor; se pueden desaplicar. No se anula un documento con aplicaciones.
+
+**Estado de cuenta** `GET /ar/customers/:id/statement?from&to`: saldo inicial por moneda, líneas con saldo corrido, facturas abiertas con antigüedad (corriente, 1–30, 31–60, 61–90, 90+), créditos sin aplicar y saldo adeudado.
+
+**Permisos**: `ar.settings.manage`, `ar.documents.read/create/post/void`, `ar.receipts.read/create/void`, `ar.applications.manage`.
+**Pruebas**: `modules/ar/ar.test.ts` (10).

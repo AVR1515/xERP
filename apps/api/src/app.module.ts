@@ -7,6 +7,7 @@ import { LocaleModule } from './modules/locale/locale.module';
 import { LicensingModule } from './modules/licensing/licensing.module';
 import { TaxModule } from './modules/tax/tax.module';
 import { ApModule } from './modules/ap/ap.module';
+import { ArModule } from './modules/ar/ar.module';
 import { GlModule } from './modules/gl/gl.module';
 import { MasterdataModule } from './modules/masterdata/masterdata.module';
 import { WorkflowModule } from './modules/workflow/workflow.module';
@@ -35,6 +36,7 @@ import { HealthController } from './health/health.controller';
     GlModule,
     TaxModule,
     ApModule,
+    ArModule,
   ],
   controllers: [HealthController],
 })
