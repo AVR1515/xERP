@@ -19,7 +19,7 @@ describe('finance report rules', () => {
 describe('finance reports API', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
   let app: INestApplication;
-  let c1: string, c2: string, admin: string, cust: string, exempt: string, sup: string, bank: string;
+  let c1: string, c2: string, admin: string, cust: string, exempt: string, sup: string;
   const acct: Record<string, string> = {};
   const http = () => request(app.getHttpServer());
   const api = (m: 'get' | 'post' | 'put' | 'delete', path: string, body?: object, c = c1) => http()[m](`/api/v1/${path}`).set({ Authorization: `Bearer ${admin}`, 'X-Company-Id': c }).send(body);
@@ -39,7 +39,7 @@ describe('finance reports API', () => {
     for (const p of fy.periods) await api('post', `gl/periods/${p.id}/open`).expect(201);
     await api('put', 'ar/settings', { controlAccountId: acct['1200'] }).expect(200);
     await api('put', 'ap/settings', { controlAccountId: acct['2100'] }).expect(200);
-    bank = (await api('post', 'ap/bank-accounts', { code: 'OP', name: 'Operating', bankName: 'Chase', glAccountId: acct['1110'] }).expect(201)).body.id;
+    await (api('post', 'ap/bank-accounts', { code: 'OP', name: 'Operating', bankName: 'Chase', glAccountId: acct['1110'] })).expect(201);
     cust = (await api('post', 'parties', { code: 'C-1', legalName: 'Caribe Retail', isCustomer: true }).expect(201)).body.id;
     exempt = (await api('post', 'parties', { code: 'C-2', legalName: 'Reseller', isCustomer: true }).expect(201)).body.id;
     sup = (await api('post', 'parties', { code: 'S-1', legalName: 'Acme Supplies', isSupplier: true }).expect(201)).body.id;
