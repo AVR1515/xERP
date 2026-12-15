@@ -16,3 +16,13 @@
 - **Estado por módulo** (`gl_period_modules`): un periodo abierto puede cerrarse para `ap`, `ar`, `inventory`, etc. (`PUT /gl/periods/:id/modules/:module`).
 - **Punto único de verificación**: `PeriodsService.check/assertPostable(companyId, date, module, adjustment)` y `GET /gl/period-check`; lo usarán asientos y subauxiliares (T3.3+).
 - Permisos: `gl.periods.read|manage|reopen|lock`. Cada transición queda auditada (estado anterior y nuevo).
+
+## T3.3 — Asientos manuales
+
+- **Modelo**: `gl_journals` + `gl_journal_lines`; una línea es débito **o** crédito (> 0). Cada asiento tiene moneda propia y **tipo de cambio único** hacia la moneda base de la compañía (explícito o el último de `loc_exchange_rates` anterior a la fecha). Los importes se guardan en moneda del asiento y en base; la conversión usa half-even y, si el redondeo deja una diferencia de hasta una unidad mínima por línea, la absorbe la línea mayor del lado deficitario (en caso contrario el asiento está realmente descuadrado). Se respeta la cantidad de decimales de la moneda (p. ej. JPY = 0).
+- **Flujo**: `draft → (submit) → approved | pending_approval → approved | rejected → (post) → posted`. Si existe una política activa de `gl_journal` que cubra el monto (débito total en base), `submit` crea la solicitud de aprobación (T1.9); si no hay política, el asiento queda aprobado directamente. La decisión llega por `ApprovalsService.onDecision`; un asiento rechazado vuelve a borrador al editarse. **Contabilizar** (`gl.journals.post`, permiso distinto de crear) re-valida todo, asigna el **número correlativo sin huecos** (serie `GL_JOURNAL`, formato por defecto `JE-{YYYY}-{N:6}`, creada si falta) y fija el periodo.
+- **Validaciones** (`submit`, `post`, `GET /gl/journals/:id/check`): ≥ 2 líneas, débitos = créditos > 0, periodo abierto para `gl` (T3.2), cuentas contabilizables y activas, **cuentas de control** rechazadas en asientos manuales, centro de costo/fondo/dimensiones (T3.1).
+- **Inmutabilidad**: triggers de base de datos impiden modificar o borrar un asiento contabilizado y sus líneas (solo se permite enlazar `reversed_by_id`, para T3.5). Los borradores se eliminan de forma lógica.
+- **Adjuntos**: mediante el servicio de plataforma (`/records/gl_journal/:id/attachments`).
+- **Preparado para T3.4**: columnas `source`/`source_ref` con índice único (idempotencia por evento) y `reverses_id`/`reversed_by_id` para T3.5.
+- Permisos: `gl.journals.read|create|post`.

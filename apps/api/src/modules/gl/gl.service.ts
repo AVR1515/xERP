@@ -208,12 +208,13 @@ export class GlService {
 
   // ---- posting-line validation (used by journal entries, T3.3) ---------------------------
   /** Checks an account + analytical coordinates for one posting line on `date`; returns every problem found. */
-  async validateLine(companyId: string, accountId: string, dims: PostingDims, date?: string): Promise<string[]> {
-    const acc = (await this.q('SELECT is_postable, status FROM gl_accounts WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL', [accountId, companyId]))[0];
+  async validateLine(companyId: string, accountId: string, dims: PostingDims, date?: string, manual = false): Promise<string[]> {
+    const acc = (await this.q('SELECT is_postable, is_control, status FROM gl_accounts WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL', [accountId, companyId]))[0];
     if (!acc) return ['Account not found'];
     const errors: string[] = [];
     if (!acc.is_postable) errors.push('Header accounts cannot be posted to');
     if (acc.status !== 'active') errors.push('Account is inactive');
+    if (manual && acc.is_control) errors.push('Control accounts only accept postings from their subledger');
     if (dims.costCenterId && !(await this.q(`SELECT 1 FROM gl_cost_centers WHERE id = $1 AND company_id = $2 AND status = 'active' AND deleted_at IS NULL`, [dims.costCenterId, companyId])).length) errors.push('Cost center not found or inactive');
     if (dims.fundId) {
       const f = (await this.q('SELECT status, valid_from, valid_to FROM gl_funds WHERE id = $1 AND company_id = $2', [dims.fundId, companyId]))[0];
