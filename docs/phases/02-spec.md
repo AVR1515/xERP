@@ -30,3 +30,11 @@
 - **Exportación**: `GET /data/export/:entity?format=csv|xlsx`. Los NIF/SSN **nunca** se exportan en claro (solo `***1234`). Las celdas que empiezan con `= + - @` se prefijan con `'` (inyección de fórmulas).
 - **Permisos**: `md.data.import` (más `md.parties.manage` / `md.catalog.manage` según la entidad) y `md.data.export`.
 - **Auditoría**: preview, commit, undo, cancel y export quedan registrados.
+
+## T2.5 — Duplicados y fusión
+
+- **Detección** (`GET /data/duplicates/parties?threshold=`): pares por mismo NIF/SSN (índice ciego, nunca se compara en claro), mismo correo, mismo nombre normalizado (sin acentos, puntuación ni sufijos legales: Inc, LLC, Corp…) y nombres parecidos (coeficiente de Dice sobre bigramas ≥ 0.88, solo dentro de bloques con las mismas 3 primeras letras para escalar). Los pares se agrupan por componentes conexas y se ordenan por puntuación.
+- **Fusión** (`POST /data/duplicates/parties/merge {survivorId, sourceId}`), una sola transacción con bloqueo de ambas filas: contactos/direcciones/cuentas bancarias pasan al sobreviviente (sin ser principales), **toda clave foránea hacia `md_parties`** (también de módulos futuros) se reapunta por catálogo del sistema, el sobreviviente completa los campos vacíos (correo, teléfono, términos por defecto, NIF…) y une los roles; el origen queda con `deleted_at`, `merged_into`, inactivo y sin NIF.
+- **Trazabilidad**: `md_merge_log` guarda instantánea del origen (sin secretos), ids movidos por tabla y campos rellenados; auditoría `merge` (sobreviviente) y `merged_into` (origen); `GET /data/duplicates/parties/:id/history`.
+- **Permiso**: `md.parties.merge`. La fusión no es reversible por diseño (los datos originales quedan en la instantánea).
+- Productos: la detección/fusión de productos queda fuera de alcance de esta fase (variantes, códigos de barras y precios requieren reglas propias); la importación ya rechaza SKU duplicados.

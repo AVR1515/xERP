@@ -128,7 +128,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T2.2** Catálogo de productos/servicios: tipos, categorías, variantes, unidades y conversiones, códigos de barras, atributos. · needs: Fase 1
 - [x] **T2.3** Condiciones de pago, listas de precios, métodos de pago, términos de entrega. · needs: T2.1, T2.2
 - [x] **T2.4** Importación/exportación masiva (CSV/Excel) con validación, previsualización, errores por fila, deshacer. · needs: T2.1, T2.2
-- [ ] **T2.5** Detección de duplicados y fusión de registros con trazabilidad. · needs: T2.1
+- [x] **T2.5** Detección de duplicados y fusión de registros con trazabilidad. · needs: T2.1
 
 ### FASE 3 — Contabilidad general (`gl`)
 - [ ] **T3.1** Plan de cuentas (jerárquico, tipos, normalidad), múltiples libros (GAAP, fiscal), dimensiones configurables, centros de costo y **fondos** (restringidos/no restringidos). · needs: Fase 2

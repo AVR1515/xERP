@@ -37,6 +37,7 @@ export const PERMISSIONS = [
   { code: 'md.parties.read', description: 'View customers, suppliers, employees and other parties' },
   { code: 'md.parties.manage', description: 'Create and edit parties, contacts, addresses and bank accounts' },
   { code: 'md.parties.reveal', description: 'See full tax IDs and bank account numbers (audited)' },
+  { code: 'md.parties.merge', description: 'Detect duplicate parties and merge them (irreversible, audited)' },
   { code: 'md.catalog.read', description: 'View products, categories, units and barcodes' },
   { code: 'md.catalog.manage', description: 'Maintain the product catalog' },
   { code: 'md.data.import', description: 'Bulk-import master data from CSV/Excel (also needs the manage permission of the target data)' },
