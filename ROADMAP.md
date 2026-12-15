@@ -236,6 +236,16 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [ ] **T17.5** Herramientas de migración (SAP, Oracle, QuickBooks, Odoo, Excel) con mapeo y validación. · needs: Fase 2
 - [ ] **T17.6** Actualizaciones sin parada, recuperación ante desastres (RPO/RTO documentados y probados). · needs: T17.1
 
+### FASE 17B — Riesgo y cumplimiento (`grc`)
+- [ ] **T17B.1** Registro de riesgos: catálogo, categorías, evaluación (probabilidad × impacto), riesgo inherente/residual, propietarios, apetito de riesgo. · needs: Fase 1
+- [ ] **T17B.2** Biblioteca de controles internos (preventivos/detectivos), mapeo riesgo↔control, pruebas periódicas de controles con evidencia adjunta. · needs: T17B.1, T1.9
+- [ ] **T17B.3** Cumplimiento normativo: catálogo de regulaciones y requisitos (SOX, HIPAA, FERPA, 2 CFR 200, leyes de privacidad), mapeo a controles, calendario de obligaciones. · needs: T17B.2
+- [ ] **T17B.4** Segregación de funciones (SoD): reglas de conflicto de permisos, detección en IAM, revisiones de acceso periódicas. · needs: T17B.2, T1.1
+- [ ] **T17B.5** Auditoría interna: planes, hallazgos, planes de acción correctiva con seguimiento y vencimientos. · needs: T17B.2
+- [ ] **T17B.6** Incidentes y excepciones: registro, investigación, escalamiento, vínculo con anomalías detectadas por IA. · needs: T17B.1
+- [ ] **T17B.7** Políticas y atestaciones: versionado de políticas, distribución y confirmación de lectura por empleado. · needs: Fase 9
+- [ ] **T17B.8** Tableros de riesgo (mapa de calor, KPIs/KRIs) y reportes para auditoría externa. · needs: T17B.1–T17B.6, Fase 8
+
 ### FASE 18 — Paquetes de industria (sobre el núcleo, sin modificarlo)
 - [ ] **T18.1** **Gobierno**: contabilidad por fondos, presupuesto público, compromisos, licitaciones y compras públicas, subvenciones, informes ACFR. · needs: T13.2, T13.5, Fase 6
 - [ ] **T18.2** **Universidades**: subvenciones y fondos restringidos, facturación estudiantil, ayuda financiera, nómina académica, 2 CFR 200 / Single Audit, FERPA. · needs: T13.2, Fase 9
@@ -273,6 +283,7 @@ El sistema está al 100 % cuando todas las filas están ✅ y todas las puertas 
 | Móvil y portales | 15, 16 | ⬜ |
 | Escala, HA, seguridad certificable | 17 | ⬜ |
 | Migración | 17 | ⬜ |
+| Riesgo y cumplimiento (GRC) | 17B | ⬜ |
 | Paquetes de industria | 18 | ⬜ |
 
 ## 8. Riesgos que el agente debe vigilar
