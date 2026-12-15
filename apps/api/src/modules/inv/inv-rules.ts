@@ -40,3 +40,36 @@ export function applyReceipt(lines: TransferLineState[], receipts: Map<string, s
   }
   return { lines: out, complete: out.every((l) => new Decimal(l.receivedQty).eq(l.qty)) };
 }
+
+export type Tracking = 'none' | 'lot' | 'serial';
+
+/** Expiry for a new lot: the given date, or manufacturing date + shelf life. */
+export function expiryFor(expiry: string | null | undefined, mfg: string | null | undefined, shelfLifeDays: number | null): string | null {
+  if (expiry) return expiry;
+  if (mfg && shelfLifeDays) { const d = new Date(`${mfg}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + shelfLifeDays); return d.toISOString().slice(0, 10); }
+  return null;
+}
+
+/** A lot may not be issued while in quarantine or after its expiry date. */
+export function lotBlock(status: string, expiry: string | null, onDate: string): string | null {
+  if (status === 'quarantine') return 'The lot is in quarantine';
+  if (expiry && expiry < onDate) return `The lot expired on ${expiry}`;
+  return null;
+}
+
+export interface LotStock { lotId: string; locationId: string; qty: string; expiry: string | null }
+
+/** First-expired-first-out allocation across lot/location balances; lots without expiry go last. */
+export function fefoAllocate(stock: LotStock[], want: string): { allocations: { lotId: string; locationId: string; qty: string }[]; shortfall: string } {
+  const sorted = [...stock].sort((a, b) => (a.expiry ?? '9999-99-99').localeCompare(b.expiry ?? '9999-99-99'));
+  let left = new Decimal(want);
+  const allocations: { lotId: string; locationId: string; qty: string }[] = [];
+  for (const s of sorted) {
+    if (left.lte(0)) break;
+    const q = Decimal.min(left, s.qty);
+    if (q.lte(0)) continue;
+    allocations.push({ lotId: s.lotId, locationId: s.locationId, qty: q.toFixed() });
+    left = left.minus(q);
+  }
+  return { allocations, shortfall: left.toFixed() };
+}

@@ -76,6 +76,8 @@ export const PERMISSIONS = [
   { code: 'inv.warehouses.manage', description: 'Maintain warehouses, locations and movement types' },
   { code: 'inv.moves.read', description: 'View stock levels and the stock ledger' },
   { code: 'inv.moves.post', description: 'Post stock receipts, issues and adjustments' },
+  { code: 'inv.lots.read', description: 'View lots, serial numbers, expiry dates and traceability' },
+  { code: 'inv.lots.manage', description: 'Configure lot/serial tracking and quarantine or release lots' },
   { code: 'inv.transfers.read', description: 'View inter-warehouse transfers' },
   { code: 'inv.transfers.manage', description: 'Create, ship, receive and cancel inter-warehouse transfers' },
   { code: 'ar.applications.manage', description: 'Apply and unapply receipts and credit notes' },

@@ -8,25 +8,31 @@ import type { Column } from '../shell/table';
 
 interface Warehouse { id: string; code: string; name: string; allow_negative: boolean; is_transit: boolean; status: string; location_count: number; version: number }
 interface Location { id: string; warehouse_id: string; warehouse_code: string; code: string; name: string; kind: string; status: string }
-interface Level { product_id: string; sku: string; product_name: string; location_id: string; location_code: string; warehouse_code: string; is_transit: boolean; qty: string; uom: string }
-interface Move { id: string; move_no: string; move_date: string; movement_type: string; sku: string; product_name: string; warehouse_code: string; location_code: string; qty: string; memo: string | null }
+interface Level { lot_no: string | null; expiry_date: string | null; product_id: string; sku: string; product_name: string; location_id: string; location_code: string; warehouse_code: string; is_transit: boolean; qty: string; uom: string }
+interface Move { lot_no: string | null; id: string; move_no: string; move_date: string; movement_type: string; sku: string; product_name: string; warehouse_code: string; location_code: string; qty: string; memo: string | null }
 interface MovementType { code: string; name: string; direction: string; status: string }
 interface Transfer { id: string; number: string; status: string; from_warehouse: string; to_warehouse: string; memo: string | null; line_count: number; created_at: string }
 interface TransferDetail extends Transfer { lines: { id: string; sku: string; product_name: string; qty: string; received_qty: string; from_location: string; to_location: string }[] }
 interface Product { id: string; sku: string; name: string; type: string }
+interface Lot { id: string; product_id: string; sku: string; product_name: string; lot_no: string; mfg_date: string | null; expiry_date: string | null; status: string; on_hand: string; days_to_expiry: number | null }
+interface Tracking { product_id: string; sku: string; name: string; tracking: string; requires_expiry: boolean; shelf_life_days: number | null }
+interface TraceMove { id: string; move_no: string; move_date: string; movement_type: string; qty: string; warehouse_code: string; location_code: string; memo: string | null }
+interface Trace { lot: Lot; stock: { warehouse_code: string; location_code: string; qty: string }[]; serials: { id: string; serial_no: string; status: string; location_code: string | null }[]; receivedFrom: TraceMove[]; sentTo: TraceMove[]; moves: TraceMove[] }
+const d10 = (v: string | null) => (v ? v.slice(0, 10) : '—');
 
 const qty = (v: string | number) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 6 });
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function Inventory() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'stock' | 'moves' | 'transfers' | 'warehouses'>('stock');
-  const tabs = [['stock', 'inv.tab.stock'], ['moves', 'inv.tab.moves'], ['transfers', 'inv.tab.transfers'], ['warehouses', 'inv.tab.warehouses']] as const;
+  const [tab, setTab] = useState<'stock' | 'lots' | 'moves' | 'transfers' | 'warehouses'>('stock');
+  const tabs = [['stock', 'inv.tab.stock'], ['lots', 'inv.tab.lots'], ['moves', 'inv.tab.moves'], ['transfers', 'inv.tab.transfers'], ['warehouses', 'inv.tab.warehouses']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.inv')}</h1></div></div>
       <div className="tabs">{tabs.map(([id, k]) => <button key={id} className={`tab${tab === id ? ' active' : ''}`} onClick={() => setTab(id)}>{t(k)}</button>)}</div>
       {tab === 'stock' && <Stock />}
+      {tab === 'lots' && <Lots />}
       {tab === 'moves' && <Moves />}
       {tab === 'transfers' && <Transfers />}
       {tab === 'warehouses' && <Warehouses />}
@@ -53,6 +59,7 @@ function Stock() {
   const cols: Column<Level>[] = [
     { id: 'sku', header: 'SKU', value: (r) => r.sku },
     { id: 'name', header: t('inv.col.product'), value: (r) => r.product_name },
+    { id: 'lot', header: t('inv.col.lot'), value: (r) => r.lot_no ?? '', render: (r) => (r.lot_no ? <>{r.lot_no}{r.expiry_date && <span className="muted small"> · {d10(r.expiry_date)}</span>}</> : <span className="muted">—</span>) },
     { id: 'wh', header: t('inv.col.warehouse'), value: (r) => r.warehouse_code, render: (r) => <>{r.warehouse_code}{r.is_transit && <span className="badge"> {t('inv.inTransit')}</span>}</> },
     { id: 'loc', header: t('inv.col.location'), value: (r) => r.location_code },
     { id: 'qty', header: t('inv.col.qty'), value: (r) => Number(r.qty), format: (r) => `${qty(r.qty)} ${r.uom}`, align: 'right', render: (r) => <span className={Number(r.qty) < 0 ? 'neg' : ''}>{qty(r.qty)} {r.uom}</span> },
@@ -79,6 +86,7 @@ function Moves() {
     { id: 'date', header: t('gl.col.date'), value: (m) => m.move_date.slice(0, 10) },
     { id: 'type', header: t('inv.col.type'), value: (m) => m.movement_type, render: (m) => <span className="badge">{m.movement_type}</span> },
     { id: 'sku', header: t('inv.col.product'), value: (m) => `${m.sku} · ${m.product_name}` },
+    { id: 'lot', header: t('inv.col.lot'), value: (m) => m.lot_no ?? '' },
     { id: 'loc', header: t('inv.col.location'), value: (m) => `${m.warehouse_code}/${m.location_code}` },
     { id: 'qty', header: t('inv.col.qty'), value: (m) => Number(m.qty), format: (m) => qty(m.qty), align: 'right', render: (m) => <span className={Number(m.qty) < 0 ? 'neg' : ''}>{Number(m.qty) > 0 ? '+' : ''}{qty(m.qty)}</span> },
     { id: 'memo', header: t('gl.col.description'), value: (m) => m.memo ?? '' },
@@ -103,13 +111,13 @@ function MoveDialog({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   const { t } = useI18n();
   const types = useInv<MovementType[]>('inv-types', '/api/v1/inv/movement-types');
   const locs = useInv<Location[]>('inv-locations', '/api/v1/inv/locations');
-  const [f, setF] = useState({ type: 'RECEIPT', product: '', location: '', qty: '', date: today(), memo: '' });
+  const [f, setF] = useState({ type: 'RECEIPT', product: '', location: '', qty: '', date: today(), memo: '', lot: '', expiry: '', serials: '' });
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const usable = (types.data ?? []).filter((x) => x.direction !== 'transfer' && x.status === 'active');
   const submit = async () => {
     setErr(null);
-    try { await request('POST', '/api/v1/inv/moves', { movementType: f.type, date: f.date, memo: f.memo || null, lines: [{ productId: f.product, locationId: f.location, qty: f.qty }] }); onDone(); } catch (e) { setErr((e as Error).message); }
+    try { await request('POST', '/api/v1/inv/moves', { movementType: f.type, date: f.date, memo: f.memo || null, lines: [{ productId: f.product, locationId: f.location, qty: f.qty, lotNo: f.lot || undefined, expiryDate: f.expiry || undefined, serials: f.serials.trim() ? f.serials.split(/[\s,;]+/).filter(Boolean) : undefined }] }); onDone(); } catch (e) { setErr((e as Error).message); }
   };
   return (
     <Modal title={t('inv.postMove')} onClose={onClose}>
@@ -117,6 +125,9 @@ function MoveDialog({ onClose, onDone }: { onClose: () => void; onDone: () => vo
       <ProductSelect value={f.product} onChange={set('product')} />
       <SelectField label={t('inv.col.location')} value={f.location} onChange={set('location')} options={[{ value: '', label: '—' }, ...(locs.data ?? []).filter((l) => l.kind !== 'transit').map((l) => ({ value: l.id, label: `${l.warehouse_code} / ${l.code} · ${l.name}` }))]} />
       <TextField label={t('inv.col.qty')} value={f.qty} onChange={set('qty')} hint={t('inv.qtyHint')} />
+      <TextField label={t('inv.col.lot')} value={f.lot} onChange={set('lot')} hint={t('inv.lotHint')} />
+      <TextField label={t('inv.col.expiry')} type="date" value={f.expiry} onChange={set('expiry')} />
+      <TextField label={t('inv.col.serials')} value={f.serials} onChange={set('serials')} hint={t('inv.serialsHint')} />
       <TextField label={t('gl.col.date')} type="date" value={f.date} onChange={set('date')} />
       <TextField label={t('gl.col.description')} value={f.memo} onChange={set('memo')} />
       {err && <p className="field-error" role="alert">{err}</p>}
@@ -244,6 +255,82 @@ function LocationDialog({ warehouses, onClose, onDone }: { warehouses: Warehouse
       <SelectField label={t('inv.col.kind')} value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={kinds.map((k) => ({ value: k, label: k }))} />
       {err && <p className="field-error" role="alert">{err}</p>}
       <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!f.wh || !f.code || !f.name} onClick={submit}>{t('inv.create')}</button></div>
+    </Modal>
+  );
+}
+
+function Lots() {
+  const { t } = useI18n();
+  const lots = useInv<Lot[]>('inv-lots', '/api/v1/inv/lots');
+  const tracking = useInv<Tracking[]>('inv-tracking', '/api/v1/inv/tracking');
+  const [trace, setTrace] = useState<string | null>(null);
+  const [cfg, setCfg] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useRefresh();
+  const setStatus = async (l: Lot) => { setError(null); try { await request('PATCH', `/api/v1/inv/lots/${l.id}`, { status: l.status === 'active' ? 'quarantine' : 'active' }); await refresh(); } catch (e) { setError((e as Error).message); } };
+  const expiryBadge = (l: Lot) => {
+    if (l.days_to_expiry == null) return <span className="muted">—</span>;
+    const cls = l.days_to_expiry < 0 ? 'badge' : l.days_to_expiry <= 30 ? 'badge' : '';
+    return <span className={cls}>{d10(l.expiry_date)} · {l.days_to_expiry < 0 ? t('inv.expired') : t('inv.daysLeft', { n: String(l.days_to_expiry) })}</span>;
+  };
+  const cols: Column<Lot>[] = [
+    { id: 'sku', header: t('inv.col.product'), value: (l) => `${l.sku} · ${l.product_name}` },
+    { id: 'lot', header: t('inv.col.lot'), value: (l) => l.lot_no, render: (l) => <button className="btn-link" onClick={() => setTrace(l.id)}>{l.lot_no}</button> },
+    { id: 'expiry', header: t('inv.col.expiry'), value: (l) => l.expiry_date ?? '9999', format: (l) => d10(l.expiry_date), render: expiryBadge },
+    { id: 'qty', header: t('inv.col.qty'), value: (l) => Number(l.on_hand), format: (l) => qty(l.on_hand), align: 'right' },
+    { id: 'status', header: t('users.col.status'), value: (l) => l.status, render: (l) => <span className={`badge${l.status === 'active' ? ' badge-active' : ''}`}>{t(`inv.lotStatus.${l.status}` as never)}</span> },
+    { id: 'act', header: '', value: () => '', render: (l) => <span className="row-actions"><button className="btn-link" onClick={() => setTrace(l.id)}>{t('inv.trace')}</button><button className="btn-link" onClick={() => setStatus(l)}>{l.status === 'active' ? t('inv.quarantine') : t('inv.release')}</button></span> },
+  ];
+  return (
+    <>
+      <div className="data-toolbar"><button className="btn" onClick={() => setCfg(true)}>{t('inv.trackingConfig')}</button></div>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <section className="panel"><DataTable rows={lots.data ?? []} columns={cols} rowKey={(l) => l.id} exportName="lots" pageSize={15} empty={t('inv.noLots')} /></section>
+      <section className="panel"><div className="panel-head"><h2>{t('inv.trackedProducts')}</h2></div>
+        <DataTable rows={tracking.data ?? []} rowKey={(r) => r.product_id} exportName="tracking" pageSize={10} empty={t('inv.noTracked')} columns={[
+          { id: 'sku', header: 'SKU', value: (r: Tracking) => r.sku }, { id: 'name', header: t('inv.col.name'), value: (r: Tracking) => r.name },
+          { id: 'mode', header: t('inv.trackingMode'), value: (r: Tracking) => r.tracking, render: (r: Tracking) => <span className="badge">{t(`inv.mode.${r.tracking}` as never)}</span> },
+          { id: 'exp', header: t('inv.col.expiry'), value: (r: Tracking) => (r.requires_expiry ? 1 : 0), format: (r: Tracking) => (r.requires_expiry ? `${t('inv.yes')}${r.shelf_life_days ? ` · ${r.shelf_life_days} d` : ''}` : t('inv.no')) },
+        ]} /></section>
+      {trace && <TraceDialog id={trace} onClose={() => setTrace(null)} />}
+      {cfg && <TrackingDialog onClose={() => setCfg(false)} onDone={() => { setCfg(false); void refresh(); }} />}
+    </>
+  );
+}
+
+function TraceDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const q = useQuery({ queryKey: ['inv-trace', id], queryFn: () => request<Trace>('GET', `/api/v1/inv/lots/${id}/trace`) });
+  const d = q.data;
+  const rows = (list: TraceMove[]) => list.length ? <table className="table"><thead><tr><th>#</th><th>{t('gl.col.date')}</th><th>{t('inv.col.type')}</th><th>{t('inv.col.location')}</th><th style={{ textAlign: 'right' }}>{t('inv.col.qty')}</th><th>{t('gl.col.description')}</th></tr></thead><tbody>{list.map((m) => <tr key={m.id}><td>{m.move_no}</td><td>{d10(m.move_date)}</td><td>{m.movement_type}</td><td>{m.warehouse_code}/{m.location_code}</td><td style={{ textAlign: 'right' }}>{qty(m.qty)}</td><td>{m.memo ?? ''}</td></tr>)}</tbody></table> : <p className="muted small">—</p>;
+  return (
+    <Modal title={d ? `${t('inv.trace')} · ${d.lot.sku} / ${d.lot.lot_no}` : t('inv.trace')} onClose={onClose}>
+      {d && (
+        <>
+          <p className="muted small">{t('inv.col.expiry')}: {d10(d.lot.expiry_date)} · {t('inv.card.onHand')}: {qty(d.lot.on_hand)} · {t(`inv.lotStatus.${d.lot.status}` as never)}</p>
+          <h3>{t('inv.whereNow')}</h3>
+          {d.stock.length ? <ul>{d.stock.map((s, i) => <li key={i}>{s.warehouse_code}/{s.location_code}: <strong>{qty(s.qty)}</strong></li>)}</ul> : <p className="muted small">—</p>}
+          <h3>{t('inv.cameFrom')}</h3>{rows(d.receivedFrom)}
+          <h3>{t('inv.wentTo')}</h3>{rows(d.sentTo)}
+          <h3>{t('inv.history')}</h3>{rows(d.moves)}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function TrackingDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const [f, setF] = useState({ product: '', mode: 'lot', exp: false, shelf: '' }); const [err, setErr] = useState<string | null>(null);
+  const submit = async () => { setErr(null); try { await request('PUT', `/api/v1/inv/tracking/${f.product}`, { tracking: f.mode, requiresExpiry: f.exp, shelfLifeDays: f.shelf ? Number(f.shelf) : null }); onDone(); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Modal title={t('inv.trackingConfig')} onClose={onClose}>
+      <ProductSelect value={f.product} onChange={(v) => setF({ ...f, product: v })} />
+      <SelectField label={t('inv.trackingMode')} value={f.mode} onChange={(v) => setF({ ...f, mode: v })} options={['none', 'lot', 'serial'].map((m) => ({ value: m, label: t(`inv.mode.${m}` as never) }))} />
+      <CheckField label={t('inv.requiresExpiry')} checked={f.exp} onChange={(v) => setF({ ...f, exp: v })} />
+      <TextField label={t('inv.shelfLife')} value={f.shelf} onChange={(v) => setF({ ...f, shelf: v })} />
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!f.product} onClick={submit}>{t('inv.save')}</button></div>
     </Modal>
   );
 }
