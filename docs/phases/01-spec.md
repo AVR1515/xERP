@@ -85,6 +85,12 @@ Generic, attachable to any record by `(entityType, entityId)`; every query is co
   the counter row stays locked until commit, so a rollback returns the number and issuers are serialised. Non-gapless series are unique and increasing but may leave gaps.
 - Reset policy and start value freeze after the first number is issued; the format may change (issued numbers are not rewritten). Optimistic locking on edits. Fiscal-year resets arrive with the GL calendar (T3.2).
 
+## T1.8 Custom fields (`/custom-fields`)
+- Definitions per company and record type (`entityType`): `text | number | date | boolean | select | multiselect`, `required`, constraints in `config`
+  (`maxLength`, `min`/`max`, `options`). `key` and `type` are permanent; fields are deactivated, never deleted, so data is kept.
+- Values: `GET|PUT /records/:type/:id/custom-fields` (PUT merges, `null` clears, unknown keys and invalid values give 400 with every error; required fields enforced).
+  Values live in `cf_values` (jsonb), each write is audited with before/after.
+- Modules read them with `CustomFieldsService.get/getMany` for API payloads, lists, exports and reports. The generic UI form arrives with T1.11.
+
 ## Later tasks (details added when started)
-T1.8 custom fields,
 T1.9 approvals, T1.10 licensing, T1.11 UI shell, T1.12 admin UI.

@@ -25,6 +25,9 @@ export const PERMISSIONS = [
   { code: 'platform.tags.apply', description: 'Apply and remove tags on records' },
   { code: 'platform.numbering.read', description: 'View document numbering series' },
   { code: 'platform.numbering.manage', description: 'Configure document numbering series' },
+  { code: 'platform.customfields.read', description: 'View custom fields and their values' },
+  { code: 'platform.customfields.write', description: 'Edit custom field values on records' },
+  { code: 'platform.customfields.manage', description: 'Define custom fields' },
   { code: 'audit.log.read', description: 'View the audit log' },
 ] as const;
 
