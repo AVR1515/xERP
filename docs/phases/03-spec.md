@@ -8,3 +8,11 @@
 - **Centros de costo** jerárquicos y **fondos** (sin restricción / temporalmente / permanentemente restringido, con vigencia).
 - **Validación de líneas** (`GlService.validateLine`, `POST /gl/check-line`): cuenta contabilizable y activa, centro de costo/fondo activos, fecha dentro de la vigencia del fondo, valores de dimensión existentes y reglas requeridas/prohibidas. Es el punto único que usarán los asientos (T3.3).
 - **Permisos**: `gl.chart.read`, `gl.chart.manage`. Todo cambio se audita.
+
+## T3.2 — Calendario contable y periodos
+
+- **Año fiscal** (`gl_fiscal_years`) con 12 periodos mensuales a partir del mes de inicio de la compañía (`fiscal_year_start_month`) o uno indicado; opcionalmente un **periodo 13 de ajustes** (mismas fechas que el último periodo; se contabiliza solo al pedirlo explícitamente). El año se nombra por el año calendario en que termina (`FY2026`). Sin solapamientos (bloqueo asesor por compañía).
+- **Estados de periodo**: `future → open → closed → (reopen) open`, `closed → locked` (definitivo). Cierre **en orden**: no se cierra un periodo regular si hay uno anterior (incluso de otro año) abierto o futuro. Reabrir requiere `gl.periods.reopen` y no es posible si el año está cerrado; bloquear requiere `gl.periods.lock`. `POST /gl/fiscal-years/:id/lock` bloquea todo el año solo si todos sus periodos están cerrados.
+- **Estado por módulo** (`gl_period_modules`): un periodo abierto puede cerrarse para `ap`, `ar`, `inventory`, etc. (`PUT /gl/periods/:id/modules/:module`).
+- **Punto único de verificación**: `PeriodsService.check/assertPostable(companyId, date, module, adjustment)` y `GET /gl/period-check`; lo usarán asientos y subauxiliares (T3.3+).
+- Permisos: `gl.periods.read|manage|reopen|lock`. Cada transición queda auditada (estado anterior y nuevo).
