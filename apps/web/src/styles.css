@@ -178,3 +178,14 @@ h3 { margin: 6px 0 0; font-size: 13px; }
 .panel-head button.btn-link { padding: 0 4px; }
 @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
 .data-toolbar { display: flex; flex-direction: row; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 16px 20px; }
+
+/* General ledger */
+.period-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; padding: 16px 20px; }
+.period-cell { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; color: var(--muted); }
+.period-cell strong { color: var(--text); font-size: 13px; }
+.period-cell .badge { align-self: flex-start; }
+.statement { padding-bottom: 8px; }
+.statement .table .num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.statement .row-head th { background: var(--surface-2); }
+.statement .row-total th { background: var(--surface-2); border-top: 1px solid var(--border); }
+.statement .row-group td { font-weight: 600; }

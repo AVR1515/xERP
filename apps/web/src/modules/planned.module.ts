@@ -2,7 +2,6 @@ import { defineModule } from '../shell/module';
 
 /** Roadmap placeholders. Replace an entry with a real `<name>.module.tsx` when the phase ships. */
 export default [
-  defineModule({ id: 'gl', group: 'finance', label: 'nav.gl', licenseModule: 'gl', planned: true }),
   defineModule({ id: 'ap', group: 'finance', label: 'nav.ap', licenseModule: 'ap', planned: true }),
   defineModule({ id: 'ar', group: 'finance', label: 'nav.ar', licenseModule: 'ar', planned: true }),
   defineModule({ id: 'bank', group: 'finance', label: 'nav.bank', licenseModule: 'bank', planned: true }),
