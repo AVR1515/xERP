@@ -23,6 +23,8 @@ export const PERMISSIONS = [
   { code: 'platform.tags.read', description: 'View tags' },
   { code: 'platform.tags.manage', description: 'Create, edit and delete tags' },
   { code: 'platform.tags.apply', description: 'Apply and remove tags on records' },
+  { code: 'platform.numbering.read', description: 'View document numbering series' },
+  { code: 'platform.numbering.manage', description: 'Configure document numbering series' },
   { code: 'audit.log.read', description: 'View the audit log' },
 ] as const;
 

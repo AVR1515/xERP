@@ -78,6 +78,13 @@ Generic, attachable to any record by `(entityType, entityId)`; every query is co
   (`SMTP_URL`, `MAIL_FROM`) with retry/backoff (5 attempts). Modules call `PlatformService.notify({...})`.
 - Record-level permission (can this user see invoice X?) is enforced by the owning module; these services check company and platform permissions only.
 
+## T1.7 Document numbering (`/numbering`)
+- One series per company and document type: format `INV-{YYYY}-{N:5}` (tokens `{YYYY}`, `{YY}`, `{MM}`, exactly one `{N}`/`{N:width}`), reset `never|yearly|monthly`, start value, `gapless`.
+- Yearly/monthly resets require the matching date tokens, so numbers remain unique.
+- `NumberingService.allocate(companyId, docType, date, client?)`: atomic upsert counter. **Gapless** series must receive the caller's transaction client —
+  the counter row stays locked until commit, so a rollback returns the number and issuers are serialised. Non-gapless series are unique and increasing but may leave gaps.
+- Reset policy and start value freeze after the first number is issued; the format may change (issued numbers are not rewritten). Optimistic locking on edits. Fiscal-year resets arrive with the GL calendar (T3.2).
+
 ## Later tasks (details added when started)
-T1.7 numbering, T1.8 custom fields,
+T1.8 custom fields,
 T1.9 approvals, T1.10 licensing, T1.11 UI shell, T1.12 admin UI.
