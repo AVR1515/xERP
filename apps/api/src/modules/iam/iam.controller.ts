@@ -11,7 +11,12 @@ const tokenSchema = z.object({ refreshToken: z.string().min(1) });
 const createUserSchema = z.object({ email: z.string().email(), fullName: z.string().min(1).max(200), password: z.string(), mustChangePassword: z.boolean().optional() });
 const updateUserSchema = z.object({ fullName: z.string().min(1).max(200).optional(), status: z.enum(['active', 'disabled']).optional(), version: z.number().int() });
 const passwordSchema = z.object({ password: z.string() });
-const userRolesSchema = z.object({ roleIds: z.array(z.string().uuid()) });
+const userRolesSchema = z
+  .object({
+    roleIds: z.array(z.string().uuid()).optional(), // instance-wide assignments
+    assignments: z.array(z.object({ roleId: z.string().uuid(), companyId: z.string().uuid().nullable().optional() })).optional(),
+  })
+  .refine((b) => b.roleIds || b.assignments, 'roleIds or assignments is required');
 const createRoleSchema = z.object({ code: z.string().regex(/^[a-z][a-z0-9_]{1,40}$/), name: z.string().min(1).max(100), description: z.string().max(500).optional() });
 const rolePermsSchema = z.object({ permissions: z.array(z.string()) });
 
@@ -69,7 +74,10 @@ export class IamController {
   }
 
   @RequirePermission('iam.users.update', 'iam.roles.read') @Put('users/:id/roles')
-  setUserRoles(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) { return this.iam.setUserRoles(id, parse(userRolesSchema, body).roleIds); }
+  setUserRoles(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(userRolesSchema, body);
+    return this.iam.setUserRoles(id, [...(b.roleIds ?? []).map((roleId) => ({ roleId, companyId: null })), ...(b.assignments ?? [])]);
+  }
 
   @RequirePermission('iam.roles.read') @Get('roles')
   listRoles() { return this.iam.listRoles(); }

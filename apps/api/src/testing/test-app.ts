@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { Pool } from 'pg';
+import { createPool } from '../db/pool';
 import { loadConfig } from '../config';
 import { migrate } from '../db/migrate';
 
@@ -12,7 +12,7 @@ export const ADMIN_PASSWORD = 'Admin-Password-123';
 export async function createTestApp() {
   const base = loadConfig().DATABASE_URL;
   const name = `xerp_test_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
-  const admin = new Pool({ connectionString: base });
+  const admin = createPool(base);
   await admin.query(`CREATE DATABASE ${name}`);
   const url = new URL(base);
   url.pathname = `/${name}`;
@@ -21,7 +21,7 @@ export async function createTestApp() {
   process.env.BOOTSTRAP_ADMIN_PASSWORD = ADMIN_PASSWORD;
   process.env.LOG_LEVEL = 'fatal';
 
-  const pool = new Pool({ connectionString: url.toString() });
+  const pool = createPool(url.toString());
   await migrate(pool);
 
   const { AppModule } = await import('../app.module');

@@ -112,9 +112,9 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 ### FASE 1 — Plataforma, identidad y seguridad
 - [x] **T1.1** Módulo `iam`: usuarios, roles, permisos (RBAC `<modulo>.<recurso>.<accion>`), grupos, sesiones/JWT con refresh, política de contraseñas. · needs: Fase 0 · **Done when:** un usuario con rol limitado no accede a endpoints sin permiso (prueba automática por endpoint).
 - [ ] **T1.2** Autenticación empresarial: 2FA (TOTP), LDAP/Active Directory, OIDC y SAML (configurables por instalación). · needs: T1.1 · **Done when:** login por cada método probado con proveedor simulado.
-- [ ] **T1.3** Módulo `org`: empresas, entidades legales, sucursales, departamentos; contexto de empresa activo en cada request. · needs: T1.1 · **Done when:** datos de una empresa jamás visibles desde otra (prueba de aislamiento).
-- [ ] **T1.4** Localización base: i18n (en-US, es), monedas, tasas de cambio, zonas horarias, formatos de fecha/número, calendario fiscal. · needs: T1.3
-- [ ] **T1.5** Auditoría: registro automático antes/después, visor de auditoría, retención configurable. · needs: T1.1 · **Done when:** todo cambio en entidades de T1.1–T1.3 aparece en el visor.
+- [x] **T1.3** Módulo `org`: empresas, entidades legales, sucursales, departamentos; contexto de empresa activo en cada request. · needs: T1.1 · **Done when:** datos de una empresa jamás visibles desde otra (prueba de aislamiento).
+- [ ] **T1.4** *(incluye migrar a i18n los textos de UI que hoy están fijos en inglés: login, organización, auditoría)* Localización base: i18n (en-US, es), monedas, tasas de cambio, zonas horarias, formatos de fecha/número, calendario fiscal. · needs: T1.3
+- [x] **T1.5** Auditoría: registro automático antes/después, visor de auditoría, retención configurable. · needs: T1.1 · **Done when:** todo cambio en entidades de T1.1–T1.3 aparece en el visor.
 - [ ] **T1.6** Servicios comunes: adjuntos, comentarios, notificaciones (in-app y correo SMTP), etiquetas. · needs: T1.1
 - [ ] **T1.7** Numeración de documentos configurable (series por empresa/tipo/año, sin huecos cuando se requiera). · needs: T1.3
 - [ ] **T1.8** Campos personalizados (definibles por entidad, tipos, validaciones, visibles en API/UI/reportes). · needs: T1.1

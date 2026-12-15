@@ -25,5 +25,12 @@ export const NAV: NavGroup[] = [
   },
   { label: 'People', items: [{ id: 'hcm', label: 'Human Capital', enabled: false }] },
   { label: 'Governance', items: [{ id: 'grc', label: 'Risk & Compliance', enabled: false }] },
-  { label: 'Administration', items: [{ id: 'admin', label: 'Settings', enabled: false }] },
+  {
+    label: 'Administration',
+    items: [
+      { id: 'org', label: 'Organization', enabled: true },
+      { id: 'users', label: 'Users & Roles', enabled: false },
+      { id: 'audit', label: 'Audit log', enabled: true },
+    ],
+  },
 ];

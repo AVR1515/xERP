@@ -3,10 +3,12 @@ import type { Pool } from 'pg';
 import { uuidv7 } from '../../common/uuid';
 import { loadConfig } from '../../config';
 import { PG_POOL } from '../../db/db.module';
+import { AuditService } from '../audit/audit.service';
 import { DUMMY_HASH, hashPassword, passwordPolicyIssues, verifyPassword } from './passwords';
 import { hashRefreshToken, newRefreshToken, signAccessToken } from './tokens';
 
-export interface AuthUser { id: string; email: string; fullName: string; permissions: Set<string> }
+export interface AuthUser { id: string; email: string; fullName: string; permissions: Set<string>; companyAccess: 'all' | string[] }
+export interface RoleAssignment { roleId: string; companyId?: string | null }
 export interface UserRow { id: string; email: string; full_name: string; status: string; must_change_password: boolean; created_at: Date; version: number }
 
 const MAX_FAILURES = 5;
@@ -15,24 +17,29 @@ const LOCK_MINUTES = 15;
 @Injectable()
 export class IamService {
   private readonly config = loadConfig();
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService) {}
 
   // ---- authentication -------------------------------------------------------
 
   async login(email: string, password: string) {
     const { rows } = await this.pool.query(
-      'SELECT id, password_hash, status, failed_attempts, locked_until FROM iam_users WHERE lower(email) = lower($1) AND deleted_at IS NULL',
+      'SELECT id, email, password_hash, status, failed_attempts, locked_until FROM iam_users WHERE lower(email) = lower($1) AND deleted_at IS NULL',
       [email],
     );
     const u = rows[0];
     const generic = new UnauthorizedException('Invalid credentials');
     if (!u) {
       await verifyPassword(password, await DUMMY_HASH);
+      await this.audit.record({ entity: 'user', action: 'login_failed', after: { email }, actor: null });
       throw generic;
     }
-    if (u.locked_until && u.locked_until > new Date()) throw new UnauthorizedException('Account temporarily locked');
+    if (u.locked_until && u.locked_until > new Date()) {
+      await this.audit.record({ entity: 'user', entityId: u.id, action: 'login_blocked', after: { email: u.email }, actor: null });
+      throw new UnauthorizedException('Account temporarily locked');
+    }
     const ok = await verifyPassword(password, u.password_hash);
     if (!ok || u.status !== 'active') {
+      await this.audit.record({ entity: 'user', entityId: u.id, action: 'login_failed', after: { email: u.email }, actor: null });
       if (!ok) {
         await this.pool.query(
           `UPDATE iam_users SET failed_attempts = failed_attempts + 1,
@@ -44,6 +51,7 @@ export class IamService {
       throw generic;
     }
     await this.pool.query('UPDATE iam_users SET failed_attempts = 0, locked_until = NULL WHERE id = $1', [u.id]);
+    await this.audit.record({ entity: 'user', entityId: u.id, action: 'login', actor: { id: u.id, email: u.email } });
     return this.issueTokens(u.id);
   }
 
@@ -82,15 +90,28 @@ export class IamService {
     };
   }
 
-  /** Loads an active user and the union of permissions of all their roles (fresh on every request). */
-  async loadAuthUser(userId: string): Promise<AuthUser | null> {
+  /**
+   * Loads an active user with the union of permissions of the roles that apply:
+   * instance-wide assignments always, company-scoped ones only for the active company.
+   */
+  async loadAuthUser(userId: string, companyId?: string): Promise<AuthUser | null> {
     const u = await this.pool.query("SELECT id, email, full_name FROM iam_users WHERE id = $1 AND status = 'active' AND deleted_at IS NULL", [userId]);
     if (!u.rowCount) return null;
     const p = await this.pool.query(
-      `SELECT DISTINCT rp.permission FROM iam_user_roles ur JOIN iam_role_permissions rp ON rp.role_id = ur.role_id WHERE ur.user_id = $1`,
-      [userId],
+      `SELECT DISTINCT rp.permission FROM iam_user_roles ur JOIN iam_role_permissions rp ON rp.role_id = ur.role_id
+       WHERE ur.user_id = $1 AND (ur.company_id IS NULL OR ur.company_id = $2::uuid)`,
+      [userId, companyId ?? null],
     );
-    return { id: u.rows[0].id, email: u.rows[0].email, fullName: u.rows[0].full_name, permissions: new Set(p.rows.map((r) => r.permission as string)) };
+    const a = await this.pool.query('SELECT company_id FROM iam_user_roles WHERE user_id = $1', [userId]);
+    const companyAccess: 'all' | string[] = a.rows.some((r) => r.company_id === null) ? 'all' : [...new Set<string>(a.rows.map((r) => r.company_id as string))];
+    return { id: u.rows[0].id, email: u.rows[0].email, fullName: u.rows[0].full_name, permissions: new Set(p.rows.map((r) => r.permission as string)), companyAccess };
+  }
+
+  /** True when the user may operate in the company (assignment exists) and the company is active. */
+  async canAccessCompany(user: AuthUser, companyId: string): Promise<boolean> {
+    if (user.companyAccess !== 'all' && !user.companyAccess.includes(companyId)) return false;
+    const c = await this.pool.query("SELECT 1 FROM org_companies WHERE id = $1 AND status = 'active' AND deleted_at IS NULL", [companyId]);
+    return !!c.rowCount;
   }
 
   // ---- users ----------------------------------------------------------------
@@ -107,8 +128,8 @@ export class IamService {
   async getUser(id: string) {
     const u = await this.pool.query('SELECT id, email, full_name, status, must_change_password, created_at, version FROM iam_users WHERE id = $1 AND deleted_at IS NULL', [id]);
     if (!u.rowCount) throw new NotFoundException('User not found');
-    const r = await this.pool.query('SELECT r.id, r.code, r.name FROM iam_user_roles ur JOIN iam_roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY r.code', [id]);
-    return { ...u.rows[0], roles: r.rows };
+    const r = await this.pool.query('SELECT r.id, r.code, r.name, ur.company_id FROM iam_user_roles ur JOIN iam_roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY r.code, ur.company_id NULLS FIRST', [id]);
+    return { ...u.rows[0], roles: r.rows.map((x) => ({ id: x.id, code: x.code, name: x.name, companyId: x.company_id as string | null })) };
   }
 
   async createUser(input: { email: string; fullName: string; password: string; mustChangePassword?: boolean }) {
@@ -123,10 +144,13 @@ export class IamService {
       if ((e as { code?: string }).code === '23505') throw new ConflictException('Email already in use');
       throw e;
     }
-    return this.getUser(id);
+    const created = await this.getUser(id);
+    await this.audit.record({ entity: 'user', entityId: id, action: 'create', after: created });
+    return created;
   }
 
   async updateUser(id: string, patch: { fullName?: string; status?: 'active' | 'disabled'; version: number }) {
+    const before = await this.getUser(id);
     const r = await this.pool.query(
       `UPDATE iam_users SET full_name = COALESCE($2, full_name), status = COALESCE($3, status), version = version + 1, updated_at = now()
        WHERE id = $1 AND version = $4 AND deleted_at IS NULL`,
@@ -138,7 +162,9 @@ export class IamService {
       throw new ConflictException('The user was modified by someone else; reload and retry');
     }
     if (patch.status === 'disabled') await this.pool.query('UPDATE iam_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
-    return this.getUser(id);
+    const after = await this.getUser(id);
+    await this.audit.record({ entity: 'user', entityId: id, action: 'update', before, after });
+    return after;
   }
 
   async resetPassword(id: string, password: string) {
@@ -149,19 +175,23 @@ export class IamService {
     );
     if (!r.rowCount) throw new NotFoundException('User not found');
     await this.pool.query('UPDATE iam_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+    await this.audit.record({ entity: 'user', entityId: id, action: 'reset_password' });
   }
 
-  async setUserRoles(id: string, roleIds: string[]) {
-    await this.getUser(id);
+  async setUserRoles(id: string, assignments: RoleAssignment[]) {
+    const before = await this.getUser(id);
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       await client.query('DELETE FROM iam_user_roles WHERE user_id = $1', [id]);
-      for (const roleId of roleIds) {
+      for (const a of assignments) {
         try {
-          await client.query('INSERT INTO iam_user_roles (user_id, role_id) VALUES ($1, $2)', [id, roleId]);
+          await client.query(
+            'INSERT INTO iam_user_roles (user_id, role_id, company_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+            [id, a.roleId, a.companyId ?? null],
+          );
         } catch (e) {
-          if ((e as { code?: string }).code === '23503') throw new BadRequestException(`Unknown role ${roleId}`);
+          if ((e as { code?: string }).code === '23503') throw new BadRequestException('Unknown role or company');
           throw e;
         }
       }
@@ -172,7 +202,9 @@ export class IamService {
     } finally {
       client.release();
     }
-    return this.getUser(id);
+    const after = await this.getUser(id);
+    await this.audit.record({ entity: 'user', entityId: id, action: 'set_roles', before: before.roles, after: after.roles });
+    return after;
   }
 
   // ---- roles ----------------------------------------------------------------
@@ -191,12 +223,15 @@ export class IamService {
       if ((e as { code?: string }).code === '23505') throw new ConflictException('Role code already exists');
       throw e;
     }
-    return (await this.listRoles()).find((r) => r.id === id);
+    const role = (await this.listRoles()).find((r) => r.id === id);
+    await this.audit.record({ entity: 'role', entityId: id, action: 'create', after: role });
+    return role;
   }
 
   async setRolePermissions(id: string, permissions: string[], valid: string[]) {
     const role = await this.pool.query('SELECT is_system FROM iam_roles WHERE id = $1', [id]);
     if (!role.rowCount) throw new NotFoundException('Role not found');
+    const before = (await this.listRoles()).find((r) => r.id === id);
     if (role.rows[0].is_system) throw new ConflictException('System roles cannot be edited');
     const unknown = permissions.filter((p) => !valid.includes(p));
     if (unknown.length) throw new BadRequestException(`Unknown permissions: ${unknown.join(', ')}`);
@@ -212,7 +247,9 @@ export class IamService {
     } finally {
       client.release();
     }
-    return (await this.listRoles()).find((r) => r.id === id);
+    const after = (await this.listRoles()).find((r) => r.id === id);
+    await this.audit.record({ entity: 'role', entityId: id, action: 'set_permissions', before: before?.permissions, after: after?.permissions });
+    return after;
   }
 
   /** Keeps the built-in `admin` role equal to the full permission catalog and creates the first admin if configured. */
@@ -229,7 +266,7 @@ export class IamService {
     const count = await this.pool.query('SELECT count(*)::int AS n FROM iam_users WHERE deleted_at IS NULL');
     if (count.rows[0].n === 0 && email && password) {
       const user = await this.createUser({ email, fullName: 'Administrator', password, mustChangePassword: true });
-      await this.setUserRoles(user.id, [roleId]);
+      await this.setUserRoles(user.id, [{ roleId, companyId: null }]);
     }
   }
 }

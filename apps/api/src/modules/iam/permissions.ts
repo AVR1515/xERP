@@ -7,6 +7,12 @@ export const PERMISSIONS = [
   { code: 'iam.users.update', description: 'Update, disable and reset users' },
   { code: 'iam.roles.read', description: 'View roles and permissions' },
   { code: 'iam.roles.manage', description: 'Create roles and edit their permissions' },
+  { code: 'org.companies.create', description: 'Create companies (instance-wide access only)' },
+  { code: 'org.companies.read', description: 'View the active company' },
+  { code: 'org.companies.update', description: 'Edit the active company' },
+  { code: 'org.structure.read', description: 'View legal entities, branches and departments' },
+  { code: 'org.structure.manage', description: 'Manage legal entities, branches and departments' },
+  { code: 'audit.log.read', description: 'View the audit log' },
 ] as const;
 
 export const ALL_PERMISSION_CODES: string[] = PERMISSIONS.map((p) => p.code);
@@ -14,6 +20,7 @@ export const ALL_PERMISSION_CODES: string[] = PERMISSIONS.map((p) => p.code);
 export const PUBLIC_KEY = 'xerp:public';
 export const AUTHENTICATED_KEY = 'xerp:authenticated';
 export const PERMISSIONS_KEY = 'xerp:permissions';
+export const COMPANY_SCOPED_KEY = 'xerp:company-scoped';
 
 /** No authentication required. */
 export const Public = () => SetMetadata(PUBLIC_KEY, true);
@@ -21,3 +28,5 @@ export const Public = () => SetMetadata(PUBLIC_KEY, true);
 export const Authenticated = () => SetMetadata(AUTHENTICATED_KEY, true);
 /** Signed-in user holding ALL listed permissions. */
 export const RequirePermission = (...codes: string[]) => SetMetadata(PERMISSIONS_KEY, codes);
+/** The request must carry `X-Company-Id`; permissions are evaluated for that company and data is confined to it. */
+export const CompanyScoped = () => SetMetadata(COMPANY_SCOPED_KEY, true);

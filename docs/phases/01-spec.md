@@ -33,6 +33,21 @@ Status legend follows ROADMAP.md. This spec is updated as tasks land.
 **Tests**: login/refresh/logout, lockout, policy, token tampering/expiry, permission matrix (limited role vs admin),
 undeclared-route detector, refresh reuse detection.
 
+## T1.3 — Organization (`modules/org`) — done
+- Tables: `org_companies`, `org_legal_entities`, `org_branches`, `org_departments`; `iam_user_roles.company_id` (NULL = instance-wide).
+- Active company comes from the `X-Company-Id` header, validated by the guard against the user's assignments and company status.
+  Handlers marked `@CompanyScoped()` require it; permissions are evaluated only from roles that apply to that company.
+- Every query on company-owned tables filters by the validated company id (never from the body); cross-company references are rejected.
+- Endpoints: `GET|POST /org/companies`, `GET|PATCH /org/company`, CRUD for `/org/legal-entities`, `/org/branches`, `/org/departments` (soft delete, optimistic locking).
+- Creating companies requires instance-wide access.
+
+## T1.5 — Audit (`modules/audit`) — done
+- `audit_log` is append-only (DB trigger); only the retention purge (`AuditService.purge(days)`) can delete, inside a transaction flagged for it.
+- Services record create/update/delete/set_roles/set_permissions/reset_password/login/login_failed with actor, company, request id, IP, before/after.
+  Secrets (`password_hash`, tokens, passwords) are stripped before storage.
+- `GET /audit` (permission `audit.log.read`) filters by entity, actor, action, company, date range and paginates by cursor.
+- UI: Organization and Audit log pages, company switcher, sign-in screen. UI strings are still hard-coded English until T1.4.
+
 ## Later tasks (details added when started)
-T1.2 enterprise auth, T1.3 org, T1.4 localization, T1.5 audit, T1.6 common services, T1.7 numbering, T1.8 custom fields,
+T1.2 enterprise auth, T1.4 localization, T1.6 common services, T1.7 numbering, T1.8 custom fields,
 T1.9 approvals, T1.10 licensing, T1.11 UI shell, T1.12 admin UI.
