@@ -21,3 +21,12 @@
 - **Listas de precios** de venta/compra: moneda, vigencia, una predeterminada por tipo; precios por producto/variante/unidad con **escalones por cantidad**.
   `GET /commercial/price` resuelve: lista del tercero → predeterminada, vigencia por fecha, variante > producto, unidad exacta > convertida (razón exacta), escalón más alto alcanzado.
 - **Valores por defecto del tercero** (`PUT /commercial/parties/:id/defaults`): condiciones de pago, método, entrega y listas de precios de venta/compra.
+
+## T2.4 — Importación / exportación masiva
+
+- **Flujo**: `POST /data/imports/:entity/preview?format=csv|xlsx` (cuerpo = bytes del archivo) valida todo y guarda un *job* (`md_import_jobs`) sin escribir datos → `POST /data/imports/:id/commit` crea las filas válidas una a una usando los servicios normales (todas las reglas y auditoría aplican) → `POST /data/imports/:id/undo` elimina (soft delete) lo creado, salvo registros editados después (versión ≠ 1), que se conservan y se informan. `DELETE /data/imports/:id` cancela una previsualización.
+- **Entidades**: `parties` y `products`. Plantilla CSV en `GET /data/templates/:entity`. Cabeceras normalizadas (mayúsculas/espacios tolerados); columnas desconocidas se ignoran y se informan.
+- **Errores por fila**: formato, referencias (categoría/unidad por código), duplicados contra la base y dentro del archivo. Máx. 5000 filas por importación.
+- **Exportación**: `GET /data/export/:entity?format=csv|xlsx`. Los NIF/SSN **nunca** se exportan en claro (solo `***1234`). Las celdas que empiezan con `= + - @` se prefijan con `'` (inyección de fórmulas).
+- **Permisos**: `md.data.import` (más `md.parties.manage` / `md.catalog.manage` según la entidad) y `md.data.export`.
+- **Auditoría**: preview, commit, undo, cancel y export quedan registrados.
