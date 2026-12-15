@@ -1,108 +1,224 @@
-# xERP — Roadmap
+# xERP — Roadmap v2
 
-ERP modular, on-premise, escalable de pyme a gran empresa (meta: nivel Oracle Fusion / SAP / Dynamics).
+ERP modular, on-premise, escalable de pyme a gran empresa (referencia: Oracle Fusion, SAP S/4HANA, Dynamics 365).
 
-## Principios de diseño (deciden todo lo demás)
+> **Qué significa "completo"**: un ERP de este nivel nunca se "termina" (Oracle y SAP siguen agregando funciones después de décadas).
+> Por eso definimos "100%" como: **todos los pilares de la Matriz de Cobertura (sección final) en estado ✅ y todas las Puertas de Calidad aprobadas**.
+> Cada fase tiene un entregable utilizable y criterios de "terminado". Nada se da por hecho hasta cumplirlos.
 
-1. **Monolito modular**: un solo despliegue, módulos con fronteras estrictas y comunicación por eventos/API interna. Se puede partir en servicios después si hace falta.
-2. **On-premise primero**: instalación con Docker Compose (pyme) y Kubernetes/Helm (grande). Sin dependencias de nube. PostgreSQL como base de datos.
-3. **Multi-empresa desde el día 1**: múltiples entidades legales, sucursales, monedas e idiomas en el modelo de datos.
-4. **Escalable por configuración**: módulos activables por licencia/instalación; la pyme usa 3, la corporación usa 30.
-5. **Extensible**: campos personalizados, flujos de trabajo configurables, API REST/GraphQL, webhooks, plugins.
-6. **Contabilidad como libro mayor único**: todo módulo operativo genera asientos contables vía eventos.
-7. **Auditoría y seguridad integradas**: RBAC, trazabilidad de cada cambio, segregación de funciones.
+## Principios de diseño
+1. Monolito modular: un despliegue, módulos con fronteras estrictas, comunicación por eventos/API interna.
+2. On-premise primero: Docker Compose (pequeña/prueba local) y Kubernetes/Helm (grande). PostgreSQL. Sin dependencias de nube.
+3. Multi-empresa, multi-moneda, multi-idioma, multi-país desde el día 1.
+4. Contabilidad = libro mayor único; todo módulo operativo contabiliza por eventos.
+5. Extensible: campos personalizados, flujos, API REST, webhooks, plugins.
+6. Seguridad y auditoría integradas, no añadidas al final.
+7. Módulos activables por licencia/instalación.
 
-## Stack propuesto (a confirmar)
-
-- Backend: TypeScript (NestJS) o Java/Kotlin (Spring) — decidir según el equipo.
-- DB: PostgreSQL (+ Redis para caché/colas).
-- Frontend: React + TypeScript, librería de componentes propia.
-- Empaquetado: Docker / Helm. CI/CD con pruebas automáticas.
-- Reportes: motor propio sobre SQL + exportación PDF/Excel.
-
----
-
-## Fase 0 — Fundamentos (mes 0–2)
-- Decisiones de arquitectura, stack, convenciones, monorepo, CI.
-- Instalador on-premise básico (Docker Compose), migraciones de DB, backups.
-- Identidad: usuarios, roles, permisos (RBAC), SSO (LDAP/SAML/OIDC).
-- Multi-empresa, multi-moneda, multi-idioma (i18n), zonas horarias.
-- Registro de auditoría, notificaciones, adjuntos, campos personalizados.
-- Framework de módulos y de flujos de aprobación.
-- **Entregable**: plataforma vacía pero instalable, con login y administración.
-
-## Fase 1 — Núcleo financiero (mes 2–6)
-- Plan de cuentas, libro mayor, asientos, periodos y cierres.
-- Cuentas por pagar y por cobrar, bancos y conciliación.
-- Impuestos configurables por país (empezar con 1–2 países).
-- Reportes: balance, estado de resultados, flujo de caja, mayor.
-- **Entregable**: contabilidad usable para una pyme.
-
-## Fase 2 — Ventas, compras e inventario (mes 6–11)
-- Maestro de productos, clientes, proveedores, listas de precios.
-- Compras: solicitud → orden → recepción → factura (3-way match).
-- Ventas: cotización → pedido → entrega → factura.
-- Inventario: multi-almacén, lotes/series, movimientos, valoración (FIFO/promedio), conteos.
-- Integración automática con contabilidad.
-- **Entregable**: ciclo completo comprar–almacenar–vender–cobrar. **Primer MVP vendible.**
-
-## Fase 3 — Personas (mes 11–15)
-- RRHH: empleados, estructura organizacional, contratos.
-- Nómina (por país), asistencia, vacaciones/permisos.
-- Reclutamiento, evaluaciones de desempeño, portal del empleado.
-- Gastos y viáticos.
-
-## Fase 4 — Manufactura y cadena de suministro (mes 15–21)
-- Listas de materiales (BOM), rutas, órdenes de producción.
-- MRP / planificación de materiales, capacidad, costos de producción.
-- Control de calidad, mantenimiento de activos.
-- Logística: transporte, WMS (ubicaciones, picking, packing).
-
-## Fase 5 — CRM, proyectos y activos (mes 21–26)
-- CRM: leads, oportunidades, pipeline, campañas, servicio al cliente/tickets.
-- Proyectos: tareas, presupuestos, horas, facturación por proyecto.
-- Activos fijos: depreciación, bajas, revalorización.
-- Contratos y suscripciones, facturación recurrente.
-
-## Fase 6 — Finanzas avanzadas y cumplimiento (mes 26–32)
-- Consolidación multi-entidad, eliminaciones intercompañía.
-- Presupuestos, forecasting, centros de costo/rentabilidad.
-- Tesorería, gestión de riesgo cambiario, pagos masivos.
-- Facturación electrónica y cumplimiento fiscal por país (ampliar países).
-- Normas contables IFRS / locales en paralelo.
-
-## Fase 7 — Inteligencia y plataforma (mes 32–38)
-- BI integrado: dashboards, cubos, reportes ad-hoc de usuario.
-- Constructor de flujos de trabajo y formularios sin código.
-- API pública completa, webhooks, marketplace de plugins.
-- IA: asistente, conciliación automática, detección de anomalías, previsión de demanda.
-- App móvil (aprobaciones, inventario, ventas en campo).
-
-## Fase 8 — Escala empresarial (mes 38+)
-- Alta disponibilidad, clustering, particionado de datos, réplicas.
-- Rendimiento con millones de transacciones; pruebas de carga.
-- Certificaciones de seguridad (ISO 27001, SOC 2), cifrado en reposo.
-- Herramientas de migración desde SAP/Oracle/Odoo/Excel.
-- Verticales: retail, salud, construcción, distribución, servicios.
-- Posible opción cloud/SaaS en el futuro (el diseño on-premise lo permite).
+## Líneas transversales (corren en TODAS las fases)
+- **Calidad**: pruebas unitarias/integración/E2E, cobertura mínima, CI obligatorio.
+- **Seguridad**: revisión por fase, escaneo de dependencias, cifrado, pentest antes de cada release mayor.
+- **Documentación**: usuario, administrador, API, guía de instalación.
+- **Localización**: cada fase añade textos traducibles; los países se añaden por paquetes.
+- **Datos y migración**: importadores/exportadores por módulo.
+- **Rendimiento**: pruebas de carga por módulo antes de cerrar la fase.
+- **Operación**: backups, restauración probada, actualizaciones sin pérdida de datos, monitoreo.
 
 ---
 
-## Cómo escala a cada tamaño de empresa
+## Fases
 
-| Tamaño | Módulos típicos | Despliegue |
+### Fase 0 — Cimientos técnicos (semanas 1–6)
+- 0.1 Decisiones: stack, monorepo, convenciones, ADRs
+- 0.2 CI/CD, entornos, linting, pruebas base
+- 0.3 Esquema de base de datos y migraciones versionadas
+- 0.4 Instalador Docker Compose (un comando) + backups básicos
+- **Hecho cuando**: `docker compose up` levanta DB + backend + frontend vacíos en una PC limpia.
+
+### Fase 1 — Plataforma y seguridad (semanas 6–14)
+- 1.1 Usuarios, roles, permisos (RBAC) y segregación de funciones
+- 1.2 Autenticación: local, LDAP/AD, SAML, OIDC, 2FA
+- 1.3 Multi-empresa, sucursales, multi-moneda, zonas horarias, i18n
+- 1.4 Auditoría de cambios, adjuntos, notificaciones, comentarios
+- 1.5 Campos personalizados y numeración de documentos
+- 1.6 Motor de aprobaciones/flujos v1
+- 1.7 Shell de UI: navegación, búsqueda global, tablas, formularios, temas
+- **Hecho cuando**: se puede crear una empresa, usuarios y roles, y todo cambio queda auditado.
+
+### Fase 2 — Datos maestros (semanas 14–20)
+- 2.1 Terceros: clientes, proveedores, contactos, direcciones
+- 2.2 Productos/servicios, unidades de medida, categorías, variantes
+- 2.3 Listas de precios, condiciones de pago, impuestos base
+- 2.4 Importación/exportación masiva (CSV/Excel), deduplicación
+- **Hecho cuando**: se cargan miles de registros maestros por importación sin errores.
+
+### Fase 3 — Contabilidad general (semanas 20–32)
+- 3.1 Plan de cuentas, dimensiones contables, centros de costo
+- 3.2 Asientos, periodos, cierres mensuales y anuales
+- 3.3 Libro mayor, balanza, balance, estado de resultados
+- 3.4 Motor de contabilización por eventos (para otros módulos)
+- 3.5 Reversos, recurrentes, asientos de ajuste
+- **Hecho cuando**: una contabilidad de ejemplo cierra un año y cuadra.
+
+### Fase 4 — Cuentas por pagar, por cobrar y bancos (semanas 32–44)
+- 4.1 Facturas de proveedor, pagos, anticipos, notas de crédito
+- 4.2 Facturas de cliente, cobros, aplicación, estados de cuenta
+- 4.3 Bancos: cuentas, conciliación manual y automática, importación de extractos
+- 4.4 Impuestos por país (primer país) y retenciones
+- 4.5 Antigüedad de saldos, cobranza, recordatorios
+- **Hecho cuando**: un ciclo factura→pago→conciliación queda contabilizado y reportado.
+
+### Fase 5 — Inventario y almacenes (semanas 44–56)
+- 5.1 Multi-almacén, ubicaciones, movimientos, transferencias
+- 5.2 Lotes, series, vencimientos, trazabilidad
+- 5.3 Valoración (FIFO, promedio), ajustes, conteos cíclicos
+- 5.4 Reservas y disponibilidad
+- 5.5 Contabilización automática de inventario
+- **Hecho cuando**: el valor del inventario cuadra con la contabilidad en todo momento.
+
+### Fase 6 — Compras (semanas 56–66)
+- 6.1 Solicitudes, cotizaciones, órdenes de compra, aprobaciones
+- 6.2 Recepciones, devoluciones, costos de importación
+- 6.3 Cotejo 3-way (orden–recepción–factura)
+- 6.4 Evaluación de proveedores, contratos marco
+- **Hecho cuando**: ciclo completo de compra contabilizado y auditable.
+
+### Fase 7 — Ventas y distribución (semanas 66–78)
+- 7.1 Cotizaciones, pedidos, disponibilidad prometida
+- 7.2 Entregas, facturación, devoluciones, notas de crédito
+- 7.3 Precios y descuentos avanzados, comisiones
+- 7.4 Punto de venta (POS) básico
+- **Hecho cuando**: ciclo cotización→cobro completo. 
+- 🎯 **HITO 1 — MVP comercial vendible a pymes (≈ mes 18)**
+
+### Fase 8 — Reportes y analítica base (semanas 78–86)
+- 8.1 Motor de reportes (filtros, agrupación, exportar PDF/Excel)
+- 8.2 Dashboards por rol, KPIs financieros y operativos
+- 8.3 Reportes programados por correo
+- 8.4 Diseñador de documentos impresos (facturas, órdenes)
+
+### Fase 9 — Recursos humanos y nómina (semanas 86–104)
+- 9.1 Empleados, organigrama, puestos, contratos
+- 9.2 Asistencia, turnos, vacaciones, permisos
+- 9.3 Nómina (primer país), prestaciones, impuestos laborales
+- 9.4 Reclutamiento, onboarding, evaluaciones, capacitación
+- 9.5 Portal del empleado, gastos y viáticos
+- 9.6 Contabilización de nómina
+
+### Fase 10 — Manufactura (semanas 104–122)
+- 10.1 Listas de materiales (BOM), rutas, centros de trabajo
+- 10.2 Órdenes de producción, consumo, merma, subproductos
+- 10.3 MRP y planificación maestra, capacidad
+- 10.4 Costeo de producción y variaciones
+- 10.5 Control de calidad, inspecciones, no conformidades
+- 10.6 Mantenimiento de activos (preventivo/correctivo)
+
+### Fase 11 — Logística y almacén avanzado (semanas 122–134)
+- 11.1 WMS: picking, packing, olas, ubicaciones dinámicas, códigos de barras/RF
+- 11.2 Transporte, rutas, fletes, tracking
+- 11.3 Comercio exterior: aduanas, incoterms, costos de importación avanzados
+
+### Fase 12 — CRM, servicio y proyectos (semanas 134–150)
+- 12.1 Leads, oportunidades, pipeline, campañas
+- 12.2 Tickets/soporte, base de conocimiento, SLAs
+- 12.3 Proyectos: tareas, presupuesto, horas, facturación por hito
+- 12.4 Contratos y suscripciones, facturación recurrente
+
+### Fase 13 — Activos fijos y finanzas avanzadas (semanas 150–166)
+- 13.1 Activos fijos: altas, depreciación, bajas, revalorización
+- 13.2 Presupuestos, forecast, control presupuestal
+- 13.3 Tesorería, flujo de caja proyectado, pagos masivos, divisas
+- 13.4 Consolidación multi-entidad e intercompañía
+- 13.5 IFRS y normas locales en paralelo, cierres avanzados
+
+### Fase 14 — Localización multi-país y facturación electrónica (semanas 166–182)
+- 14.1 Framework de paquetes por país (impuestos, planes de cuenta, reportes legales)
+- 14.2 Facturación electrónica por país (según mercado objetivo)
+- 14.3 Nómina y reportes fiscales por país adicional
+- **Se repite por cada país nuevo.**
+
+### Fase 15 — Plataforma de extensibilidad (semanas 182–196)
+- 15.1 API pública REST completa + documentación + SDKs
+- 15.2 Webhooks, bus de eventos, conectores (bancos, e-commerce, correo)
+- 15.3 Constructor de flujos y formularios sin código
+- 15.4 Sistema de plugins/extensiones y marketplace
+- 15.5 Portales: clientes, proveedores, empleados
+
+### Fase 16 — Inteligencia y movilidad (semanas 196–212)
+- 16.1 BI avanzado: cubos, reportes ad-hoc de usuario final
+- 16.2 IA: asistente conversacional, conciliación automática, detección de anomalías, previsión de demanda
+- 16.3 App móvil: aprobaciones, inventario, ventas en campo, gastos
+
+### Fase 17 — Escala empresarial y endurecimiento (semanas 212–230)
+- 17.1 Alta disponibilidad, Kubernetes/Helm, réplicas, particionado
+- 17.2 Pruebas de carga (millones de transacciones, miles de usuarios)
+- 17.3 Cifrado en reposo, gestión de llaves, hardening
+- 17.4 Pentest externo, preparación ISO 27001 / SOC 2
+- 17.5 Herramientas de migración desde SAP/Oracle/Odoo/QuickBooks/Excel
+- 17.6 Actualizaciones sin parada, DR (recuperación ante desastres)
+
+### Fase 18 — Verticales y madurez (semana 230+, continua)
+- 18.1 Paquetes por industria: retail, distribución, salud, construcción, servicios profesionales, agro
+- 18.2 Programa de partners/implementadores, certificaciones, capacitación
+- 18.3 Opción SaaS/cloud (el diseño on-premise lo permite)
+- 🎯 **HITO 2 — Plataforma empresarial completa (≈ mes 52)**
+
+---
+
+## Hitos
+| Hito | Cuándo | Qué se puede hacer |
 |---|---|---|
-| Pequeña | Finanzas + Ventas + Compras + Inventario | 1 servidor, Docker Compose |
-| Mediana | + RRHH, CRM, Proyectos, Manufactura básica | 2–3 servidores, DB dedicada |
-| Grande | Todo + consolidación, BI, WMS, integraciones | Kubernetes, HA, réplicas |
+| Alpha interna | Fin Fase 4 | Contabilidad y AP/AR funcionando |
+| **MVP comercial** | Fin Fase 7 | Pyme comercial opera completa |
+| Beta ampliada | Fin Fase 12 | Mediana empresa con RRHH, manufactura, CRM |
+| 1.0 empresarial | Fin Fase 17 | Gran empresa, HA, seguridad certificable |
+| Plataforma madura | Fase 18 | Verticales, partners, ecosistema |
 
-## Riesgos principales
-- **Alcance**: Oracle/SAP tienen miles de ingenieros-año. Mitigar entregando por fases vendibles (Fase 2 ya es útil).
-- **Localización fiscal**: cada país es un proyecto. Empezar por un país objetivo.
-- **Migración de datos de clientes**: planificar herramientas desde temprano.
+*Los tiempos asumen un equipo de ~8–15 personas. Con equipo más chico, multiplicar; con más, algunas fases (9–12) pueden ir en paralelo.*
 
-## Decisiones pendientes (para la siguiente conversación)
-1. ¿País/mercado inicial (impuestos, facturación electrónica)?
-2. ¿Tamaño del equipo y stack preferido?
-3. ¿Industria objetivo inicial (comercio, manufactura, servicios)?
-4. ¿Código abierto, propietario o híbrido?
+## Puertas de calidad (una fase no cierra sin esto)
+- [ ] Pruebas automáticas pasan y cobertura ≥ umbral acordado
+- [ ] Contabilidad cuadra (débitos = créditos) en todos los escenarios de la fase
+- [ ] Permisos y auditoría verificados en cada pantalla/endpoint nuevo
+- [ ] Prueba de carga del módulo
+- [ ] Importadores/exportadores y reportes del módulo
+- [ ] Documentación de usuario y administrador
+- [ ] Instalación limpia y actualización desde versión anterior probadas
+- [ ] Demo con datos realistas aceptada
+
+## Matriz de cobertura (referencia Oracle Fusion) — checklist de "100%"
+| Pilar | Fases | Estado |
+|---|---|---|
+| Plataforma, seguridad, multi-empresa | 0–1 | ⬜ |
+| Datos maestros | 2 | ⬜ |
+| Finanzas (GL, AP, AR, bancos, activos, tesorería, consolidación) | 3, 4, 13 | ⬜ |
+| Compras / Procurement | 6 | ⬜ |
+| Ventas y distribución / Order Mgmt | 7 | ⬜ |
+| Inventario y almacenes | 5, 11 | ⬜ |
+| Manufactura y calidad | 10 | ⬜ |
+| Mantenimiento | 10 | ⬜ |
+| Cadena de suministro y logística | 11 | ⬜ |
+| Capital humano (HCM) y nómina | 9 | ⬜ |
+| CRM / Servicio al cliente | 12 | ⬜ |
+| Gestión de proyectos | 12 | ⬜ |
+| Contratos y suscripciones | 12 | ⬜ |
+| Presupuestos y planificación (EPM) | 13 | ⬜ |
+| Cumplimiento fiscal y localización | 4, 14 | ⬜ |
+| Reportes, BI y analítica | 8, 16 | ⬜ |
+| IA y automatización | 16 | ⬜ |
+| Integraciones, API, plugins | 15 | ⬜ |
+| Móvil y portales | 15, 16 | ⬜ |
+| Escala, HA, seguridad certificable | 17 | ⬜ |
+| Migración e implementación | 17, 18 | ⬜ |
+
+## Riesgos
+- **Alcance**: mitigado con fases vendibles y puertas de calidad.
+- **Localización fiscal**: cada país es un mini-proyecto; elegir país inicial pronto.
+- **Deuda técnica**: reservar ~15 % de cada fase para refactor y pruebas.
+- **Dependencia de pocas personas**: documentar decisiones (ADRs) desde la Fase 0.
+
+## Decisiones pendientes
+1. País/mercado inicial (impuestos, facturación electrónica, nómina).
+2. Tamaño del equipo y stack (TypeScript/NestJS vs Java/Spring).
+3. Industria objetivo inicial.
+4. Código abierto, propietario o híbrido.
