@@ -14,3 +14,10 @@
 - **Productos**: tipos `goods | service | non_stock`, SKU único (insensible a mayúsculas, compartido con variantes), compra/venta, soft delete, bloqueo optimista.
 - **Variantes**: el producto declara sus atributos de variante; cada variante debe fijar exactamente esos atributos con opciones válidas y la combinación es única. Los atributos y la unidad base quedan congelados cuando ya existen variantes/empaques/códigos.
 - **Códigos de barras**: EAN-13 / UPC-A con dígito verificador GS1, Code 128; únicos por empresa; `GET /catalog/barcodes/:code` para lectores.
+
+## T2.3 Condiciones comerciales (`/commercial`)
+- **Condiciones de pago**: días de vencimiento, fin de mes (EOM), descuento por pronto pago (% y ventana); `GET /payment-terms/:id/dates?date=` calcula vencimiento y fecha de descuento (calendario UTC, años bisiestos).
+- **Métodos de pago** (efectivo, cheque, ACH, wire, tarjeta, otro) y **términos de entrega** (carga de Incoterms® 2020 con un clic).
+- **Listas de precios** de venta/compra: moneda, vigencia, una predeterminada por tipo; precios por producto/variante/unidad con **escalones por cantidad**.
+  `GET /commercial/price` resuelve: lista del tercero → predeterminada, vigencia por fecha, variante > producto, unidad exacta > convertida (razón exacta), escalón más alto alcanzado.
+- **Valores por defecto del tercero** (`PUT /commercial/parties/:id/defaults`): condiciones de pago, método, entrega y listas de precios de venta/compra.
