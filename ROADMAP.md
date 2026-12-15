@@ -1,4 +1,4 @@
-# xERP — Roadmap v2
+# xERP — Roadmap v3
 
 ERP modular, on-premise, escalable de pyme a gran empresa (referencia: Oracle Fusion, SAP S/4HANA, Dynamics 365).
 
@@ -53,7 +53,7 @@ ERP modular, on-premise, escalable de pyme a gran empresa (referencia: Oracle Fu
 - **Hecho cuando**: se cargan miles de registros maestros por importación sin errores.
 
 ### Fase 3 — Contabilidad general (semanas 20–32)
-- 3.1 Plan de cuentas, dimensiones contables, centros de costo
+- 3.1 Plan de cuentas, dimensiones contables flexibles, centros de costo, **contabilidad por fondos** (gobierno/universidades)
 - 3.2 Asientos, periodos, cierres mensuales y anuales
 - 3.3 Libro mayor, balanza, balance, estado de resultados
 - 3.4 Motor de contabilización por eventos (para otros módulos)
@@ -132,7 +132,7 @@ ERP modular, on-premise, escalable de pyme a gran empresa (referencia: Oracle Fu
 - 13.5 IFRS y normas locales en paralelo, cierres avanzados
 
 ### Fase 14 — Localización multi-país y facturación electrónica (semanas 166–182)
-- 14.1 Framework de paquetes por país (impuestos, planes de cuenta, reportes legales)
+- 14.1 Framework de paquetes por país; **paquete EE. UU. + Puerto Rico completo** (impuestos, IVU, nómina, 1099, 480.6)
 - 14.2 Facturación electrónica por país (según mercado objetivo)
 - 14.3 Nómina y reportes fiscales por país adicional
 - **Se repite por cada país nuevo.**
@@ -158,7 +158,7 @@ ERP modular, on-premise, escalable de pyme a gran empresa (referencia: Oracle Fu
 - 17.6 Actualizaciones sin parada, DR (recuperación ante desastres)
 
 ### Fase 18 — Verticales y madurez (semana 230+, continua)
-- 18.1 Paquetes por industria: retail, distribución, salud, construcción, servicios profesionales, agro
+- 18.1 Paquetes por industria: gobierno, universidades, seguros, sin fines de lucro, salud, retail, construcción, servicios profesionales
 - 18.2 Programa de partners/implementadores, certificaciones, capacitación
 - 18.3 Opción SaaS/cloud (el diseño on-premise lo permite)
 - 🎯 **HITO 2 — Plataforma empresarial completa (≈ mes 52)**
@@ -169,12 +169,12 @@ ERP modular, on-premise, escalable de pyme a gran empresa (referencia: Oracle Fu
 | Hito | Cuándo | Qué se puede hacer |
 |---|---|---|
 | Alpha interna | Fin Fase 4 | Contabilidad y AP/AR funcionando |
-| **MVP comercial** | Fin Fase 7 | Pyme comercial opera completa |
+| **MVP comercial** | Fin Fase 7 (≈ mes 24–30 solo) | Pyme comercial opera completa |
 | Beta ampliada | Fin Fase 12 | Mediana empresa con RRHH, manufactura, CRM |
 | 1.0 empresarial | Fin Fase 17 | Gran empresa, HA, seguridad certificable |
 | Plataforma madura | Fase 18 | Verticales, partners, ecosistema |
 
-*Los tiempos asumen un equipo de ~8–15 personas. Con equipo más chico, multiplicar; con más, algunas fases (9–12) pueden ir en paralelo.*
+*Los tiempos de las fases asumen ~8–15 personas. Para un solo desarrollador ver "Plan realista para un desarrollador".*
 
 ## Puertas de calidad (una fase no cierra sin esto)
 - [ ] Pruebas automáticas pasan y cobertura ≥ umbral acordado
@@ -217,8 +217,75 @@ ERP modular, on-premise, escalable de pyme a gran empresa (referencia: Oracle Fu
 - **Deuda técnica**: reservar ~15 % de cada fase para refactor y pruebas.
 - **Dependencia de pocas personas**: documentar decisiones (ADRs) desde la Fase 0.
 
+## Decisiones tomadas (15-dic-2026)
+| Tema | Decisión |
+|---|---|
+| Mercado inicial | Estados Unidos y Puerto Rico |
+| Equipo | 1 desarrollador (tú) + Claude como asistente de programación |
+| Industria | **Horizontal**: un núcleo único + paquetes por industria (universidad, gobierno, seguros, empresa privada, sin fines de lucro, etc.) |
+| Licenciamiento | Propietario, código cerrado |
+| Despliegue | On-premise primero; cloud queda para más adelante |
+
+## Stack tecnológico (el estándar de la industria para un ERP moderno)
+| Capa | Tecnología | Por qué |
+|---|---|---|
+| Lenguaje | **TypeScript** en backend y frontend | Un solo lenguaje = ideal para un desarrollador; ecosistema enorme |
+| Backend | **NestJS** (Node.js) | Arquitectura modular nativa, encaja con "monolito modular" |
+| Base de datos | **PostgreSQL** | Transaccional, robusta, sin costo de licencia, particionado y JSONB |
+| ORM / migraciones | Prisma o Drizzle | Migraciones versionadas y tipado |
+| Caché y colas | **Redis** + BullMQ | Trabajos en segundo plano, reportes, correos |
+| Búsqueda | PostgreSQL full-text (OpenSearch si hace falta) | |
+| Frontend | **React + TypeScript**, Vite, TanStack Table/Query | Tablas y formularios densos típicos de ERP |
+| API | REST (OpenAPI) + webhooks; GraphQL opcional | |
+| Almacenamiento de archivos | Disco/NFS o compatible S3 (MinIO) on-premise | |
+| Reportes/PDF | Motor propio + Puppeteer/PDFKit, exportación Excel | |
+| Despliegue | Docker Compose → Kubernetes/Helm | |
+| Observabilidad | Prometheus + Grafana, logs estructurados | |
+| Pruebas | Vitest/Jest, Playwright (E2E), k6 (carga) | |
+
+**Protección del código (propietario + on-premise):** se entrega como imágenes Docker compiladas/empaquetadas, con **licencias firmadas** (clave por cliente, módulos habilitados, vencimiento, funcionamiento sin internet), acuerdo EULA y registro de instalaciones.
+
+## Localización inicial: Estados Unidos y Puerto Rico
+- **Contabilidad**: US GAAP; contabilidad por fondos para gobierno/universidades/sin fines de lucro (GASB/FASB).
+- **Impuestos**: sales & use tax por estado/condado (integración tipo Avalara o tablas propias); **IVU de Puerto Rico** (11.5 % estatal+municipal) y reportes a Hacienda (SURI).
+- **Nómina**: federal (941, W-2, W-4, FICA, FUTA), estatal, y **Puerto Rico** (planilla trimestral, Seguro Choferil, SINOT, Seguro Social, Hacienda, Fondo del Seguro del Estado).
+- **Pagos a terceros**: formularios 1099 (EE. UU.) y 480.6A/480.6B (PR); pagos ACH, cheques, positive pay.
+- **Facturación**: formato EE. UU./PR, idiomas inglés y español, moneda USD.
+- **Cumplimiento**: SOX, CCPA/leyes estatales de privacidad, HIPAA (si se usa en salud), FERPA (universidades), Single Audit / 2 CFR 200 (fondos federales, gobierno y universidades).
+
+## Estrategia de industrias (núcleo común + paquetes)
+El núcleo (Fases 0–8) es igual para todos. Cada industria se añade como **paquete de módulos y configuración** en la Fase 18, reutilizando el núcleo:
+| Industria | Módulos específicos clave |
+|---|---|
+| Gobierno | Contabilidad por fondos, presupuesto público, compromisos/obligaciones, compras públicas y licitaciones, subvenciones |
+| Universidades | Subvenciones y fondos restringidos, matrícula y cobros estudiantiles, ayudas financieras, nómina académica |
+| Seguros | Pólizas, primas, reclamaciones, comisiones de agentes, reaseguro, reservas |
+| Empresa privada (comercio/manufactura/servicios) | Ya cubierto por Fases 5–12 |
+| Sin fines de lucro | Donaciones, subvenciones, contabilidad por fondos |
+| Salud | Facturación de servicios, inventario clínico, HIPAA |
+
+> Recomendación: **diseñar el núcleo con contabilidad por fondos y dimensiones flexibles desde la Fase 3**. Es lo que permite servir a gobierno y universidades sin reescribir. Agregarlo después es muy costoso.
+
+## Plan realista para un desarrollador
+Los tiempos de las fases asumen un equipo de 8–15. Trabajando solo (con Claude acelerando la programación), la estimación honesta es:
+| Etapa | Fases | Duración estimada (solo) |
+|---|---|---|
+| Fundación | 0–2 | 5–7 meses |
+| Finanzas núcleo | 3–4 | 7–10 meses |
+| Operaciones (inventario, compras, ventas) | 5–7 | 10–14 meses |
+| **MVP comercial** | Fin Fase 7 | **≈ mes 24–30** |
+| Reportes + RRHH/nómina | 8–9 | 8–12 meses |
+| Manufactura, logística, CRM, proyectos | 10–12 | 14–20 meses |
+| Finanzas avanzadas, localización, extensibilidad | 13–15 | 12–18 meses |
+| IA, móvil, escala, verticales | 16–18 | 18–24 meses |
+Total aproximado: **6–8 años** para el 100 % trabajando solo. Cómo acortarlo:
+1. **Vender el MVP al llegar a la Fase 7** (o antes, con finanzas + compras para un primer cliente piloto) y financiar contratar ayuda.
+2. **Primer cliente piloto temprano** (Fase 4–5) para validar con datos reales.
+3. **Contratar** primero: QA, frontend, y un especialista en contabilidad/nómina de EE. UU. y PR.
+4. **No reinventar**: usar librerías para PDF, auth, tablas, y servicios (Avalara, Plaid) para lo no diferenciador.
+5. **Automatizar pruebas desde el día 1**: es lo único que permite a una persona sostener un sistema tan grande.
+
 ## Decisiones pendientes
-1. País/mercado inicial (impuestos, facturación electrónica, nómina).
-2. Tamaño del equipo y stack (TypeScript/NestJS vs Java/Spring).
-3. Industria objetivo inicial.
-4. Código abierto, propietario o híbrido.
+1. ¿Primer vertical para el cliente piloto (aunque el núcleo sea horizontal)? Define qué se construye primero tras la Fase 7.
+2. ¿Presupuesto/financiamiento para contratar ayuda en algún momento?
+3. ¿Se necesita soporte offline/instalación sin internet desde el inicio (típico en gobierno)?
