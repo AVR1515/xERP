@@ -189,3 +189,18 @@ h3 { margin: 6px 0 0; font-size: 13px; }
 .statement .row-head th { background: var(--surface-2); }
 .statement .row-total th { background: var(--surface-2); border-top: 1px solid var(--border); }
 .statement .row-group td { font-weight: 600; }
+
+/* Banking / reconciliation */
+.recon-cards { grid-template-columns: repeat(5, 1fr); }
+.card-ok { border-color: #2e7d32; } .card-ok .card-value { color: #2e7d32; }
+.card-bad { border-color: #b3261e; } .card-bad .card-value { color: #b3261e; }
+.recon-grid { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: start; }
+.neg { color: #b3261e; }
+.small { font-size: 12px; }
+.row-actions { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: grid; place-items: center; z-index: 50; }
+.modal { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); width: min(560px, 92vw); max-height: 86vh; overflow: auto; }
+.cand { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+@media (max-width: 1100px) { .recon-grid { grid-template-columns: 1fr; } .recon-cards { grid-template-columns: repeat(2, 1fr); } }
+.recon-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.recon-grid > .panel { min-width: 0; overflow-x: auto; }

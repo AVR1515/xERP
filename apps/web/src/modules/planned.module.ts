@@ -4,7 +4,6 @@ import { defineModule } from '../shell/module';
 export default [
   defineModule({ id: 'ap', group: 'finance', label: 'nav.ap', licenseModule: 'ap', planned: true }),
   defineModule({ id: 'ar', group: 'finance', label: 'nav.ar', licenseModule: 'ar', planned: true }),
-  defineModule({ id: 'bank', group: 'finance', label: 'nav.bank', licenseModule: 'bank', planned: true }),
   defineModule({ id: 'inv', group: 'operations', label: 'nav.inv', licenseModule: 'inv', planned: true }),
   defineModule({ id: 'proc', group: 'operations', label: 'nav.proc', licenseModule: 'proc', planned: true }),
   defineModule({ id: 'sales', group: 'operations', label: 'nav.sales', licenseModule: 'sales', planned: true }),

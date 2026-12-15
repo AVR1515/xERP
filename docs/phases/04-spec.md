@@ -70,3 +70,17 @@
 **Límites de crédito**: `PUT /ar/customers/:id/credit {creditLimit, onHold, holdReason}`; `GET` devuelve exposición (facturas y notas de débito abiertas − notas de crédito − recibos sin aplicar, en moneda base), disponible y permiso. Al validar/enviar una factura se rechaza si el cliente está en retención o si la excede el límite; `creditEnforcement=false` lo desactiva. Las notas de crédito no se bloquean.
 
 **Permisos**: `ar.collections.read`, `ar.collections.manage`. **Pruebas**: `modules/ar/collections.test.ts` (10).
+
+## T4.6 — Bancos y conciliación (`modules/bank/*`, UI `apps/web/src/banking`)
+
+**Migración** `0028_bank_recon.sql`: `bank_statements`, `bank_statement_lines`, `bank_matches`, `bank_rules`. Las cuentas bancarias son las de T4.3 (`/ap/bank-accounts`).
+
+**Importación** (`POST /bank/accounts/:id/statements {format, content}`): **OFX/QFX** (SGML y XML), **CSV** (detecta separador y columnas Date/Description/Amount o Debit/Credit/Reference/Balance, o mapeo explícito; formato de fecha ymd/mdy/dmy; paréntesis = negativo) y **BAI2** (códigos 100–399 abonos, 400–699 cargos, registros 88 de continuación, saldos 010/015). Valida moneda y últimos dígitos de la cuenta, rechaza el mismo archivo (hash) y omite líneas ya importadas en extractos que se traslapan (`fitid` o huella fecha+importe+texto+ocurrencia). Importes exactos (Decimal). Solo cuentas en moneda base.
+
+**Conciliación contra el mayor**: las partidas a conciliar son las líneas contables posteriores de la cuenta bancaria (primary book, asientos contabilizados; los pares asiento/reversa sin conciliar se ocultan). `GET /bank/lines/:id/candidates` sugiere por importe exacto, cercanía de fecha y referencia/n.º de cheque. `POST …/match` acepta una o varias líneas del mayor cuya suma iguale el importe; `DELETE …/match` deshace; `ignore/unignore`. `POST …/adjust` contabiliza (evento `bank.adjustment.posted`, idempotente por línea) una comisión/interés contra una cuenta y lo concilia.
+
+**Reglas** (`/bank/rules`): texto, dirección (retiro/depósito) y rango de importe → cuenta contraria. `POST /bank/accounts/:id/auto-match` concilia solo coincidencias inequívocas (única o ganadora por referencia) y luego aplica reglas; admite `dryRun`.
+
+**Conciliación del extracto** (`GET /bank/statements/:id/reconciliation`): saldo del extracto + depósitos en tránsito − cheques pendientes = saldo contable + partidas del banco no registradas; diferencia 0 requerida. `POST …/finalize` exige cero líneas sin conciliar y diferencia 0; el extracto queda `reconciled` y sus líneas bloqueadas. Saldos del extracto ajustables con `PUT …/balances` mientras esté abierto.
+
+**Permisos**: `bank.statements.read/import`, `bank.recon.match/adjust/finalize`, `bank.rules.manage`. **Pruebas**: `modules/bank/bank.test.ts` (13). **UI**: módulo Bancos (atajo `b`) con pestañas Conciliar / Extractos / Reglas, importación por archivo, conciliación asistida y registro de asientos; i18n en/es.
