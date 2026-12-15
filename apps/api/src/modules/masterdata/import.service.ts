@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import ExcelJS from 'exceljs';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { uuidv7 } from '../../common/uuid';
@@ -7,6 +6,7 @@ import { PG_POOL } from '../../db/db.module';
 import { AuditService } from '../audit/audit.service';
 import { CatalogService, type ProductInput } from './catalog.service';
 import { parseBool, parseCsv, tableToRecords, toCsv } from './import-rules';
+import { readXlsx, writeXlsx } from './xlsx';
 import { PartiesService, type PartyInput } from './parties.service';
 
 export type ImportEntity = 'parties' | 'products';
@@ -78,18 +78,6 @@ const ADAPTERS: Record<ImportEntity, Adapter> = {
   },
 };
 
-const cellText = (v: ExcelJS.CellValue): string => {
-  if (v === null || v === undefined) return '';
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  if (typeof v === 'object') {
-    if ('richText' in v) return v.richText.map((t) => t.text).join('');
-    if ('result' in v) return cellText(v.result as ExcelJS.CellValue);
-    if ('text' in v) return String(v.text);
-    return '';
-  }
-  return String(v);
-};
-
 @Injectable()
 export class ImportService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly parties: PartiesService, private readonly catalog: CatalogService) {}
@@ -102,12 +90,7 @@ export class ImportService {
     if (format === 'csv') {
       try { return parseCsv(body.toString('utf8')); } catch (e) { throw new BadRequestException((e as Error).message, { cause: e }); }
     }
-    const wb = new ExcelJS.Workbook();
-    try { await wb.xlsx.load(body as unknown as ArrayBuffer); } catch (e) { throw new BadRequestException('Not a valid .xlsx file', { cause: e }); }
-    const ws = wb.worksheets[0]; if (!ws) throw new BadRequestException('The workbook has no sheets');
-    const out: string[][] = [];
-    ws.eachRow({ includeEmpty: false }, (row) => { const cells: string[] = []; for (let c = 1; c <= ws.columnCount; c++) cells.push(cellText(row.getCell(c).value)); out.push(cells); });
-    return out;
+    try { return readXlsx(new Uint8Array(body)); } catch (e) { throw new BadRequestException((e as Error).message, { cause: e }); }
   }
 
   private async context(companyId: string, entity: ImportEntity): Promise<Ctx> {
@@ -227,10 +210,8 @@ export class ImportService {
     const t = await this.exportTable(companyId, entity);
     await this.audit.record({ entity: 'export', entityId: companyId, action: 'export', after: { entity, format, rows: t.rows.length }, companyId });
     if (format === 'csv') return { body: Buffer.from('﻿' + toCsv(t.header, t.rows), 'utf8'), type: 'text/csv; charset=utf-8', filename: `${entity}.csv` };
-    const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet(entity);
-    ws.addRow(t.header).font = { bold: true };
-    // Plain strings; a leading apostrophe guard mirrors the CSV one for formula-looking text.
-    for (const r of t.rows) ws.addRow(r.map((c) => (/^[=+\-@\t\r]/.test(c) ? `'${c}` : c)));
-    return { body: Buffer.from(await wb.xlsx.writeBuffer()), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: `${entity}.xlsx` };
+    // Formula-looking text gets the same apostrophe guard as CSV.
+    const guard = (c: string) => (/^[=+\-@\t\r]/.test(c) ? `'${c}` : c);
+    return { body: Buffer.from(writeXlsx(entity, t.header, t.rows.map((r) => r.map(guard)))), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: `${entity}.xlsx` };
   }
 }

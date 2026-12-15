@@ -1,8 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
-import ExcelJS from 'exceljs';
+import { strToU8, zipSync } from 'fflate';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, createTestApp } from '../../testing/test-app';
+import { readXlsx, writeXlsx } from './xlsx';
 import { parseBool, parseCsv, safeCell, tableToRecords, toCsv } from './import-rules';
 
 describe('csv rules', () => {
@@ -24,6 +25,24 @@ describe('csv rules', () => {
     expect(parseBool('Yes')).toBe(true); expect(parseBool('no')).toBe(false); expect(parseBool('')).toBeUndefined();
     expect(() => parseBool('maybe')).toThrow();
   });
+});
+
+describe('xlsx', () => {
+  it('round-trips text, escapes XML and strips control characters', () => {
+    const t = readXlsx(writeXlsx('S', ['a', 'b'], [['x & <y>', 'q"r'], ['', 'é\u0001z']]));
+    expect(t).toEqual([['a', 'b'], ['x & <y>', 'q"r'], ['', 'éz']]);
+  });
+  it('reads shared strings (incl. rich text), numbers, booleans and gaps from other producers', () => {
+    const X = '<?xml version="1.0"?>';
+    const zip = zipSync({
+      'xl/workbook.xml': strToU8(`${X}<workbook xmlns:r="r"><sheets><sheet name="A" sheetId="1" r:id="rId9"/></sheets></workbook>`),
+      'xl/_rels/workbook.xml.rels': strToU8(`${X}<Relationships><Relationship Id="rId9" Type="t" Target="worksheets/data.xml"/></Relationships>`),
+      'xl/sharedStrings.xml': strToU8(`${X}<sst><si><t>name</t></si><si><r><t>Rich </t></r><r><t>Item</t></r></si><si><t>sku</t></si></sst>`),
+      'xl/worksheets/data.xml': strToU8(`${X}<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>2</v></c><c r="C1" t="s"><v>0</v></c></row><row r="2"><c r="A2"><v>42</v></c><c r="B2" t="b"><v>1</v></c><c r="C2" t="s"><v>1</v></c></row></sheetData></worksheet>`),
+    });
+    expect(readXlsx(zip)).toEqual([['sku', '', 'name'], ['42', 'true', 'Rich Item']]);
+  });
+  it('rejects garbage', () => { expect(() => readXlsx(strToU8('nope'))).toThrow(/valid/); });
 });
 
 describe('bulk import/export API', () => {
@@ -90,9 +109,7 @@ describe('bulk import/export API', () => {
     await api('post', `data/imports/${pv.id}/commit`).expect(201);
     expect((await api('get', 'catalog/products?q=Hammer')).body).toHaveLength(1);
 
-    const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('p');
-    ws.addRows([['SKU', 'Name', 'Base UOM'], ['X-1', 'Xlsx Item', 'EA'], ['X-2', { richText: [{ text: 'Rich ' }, { text: 'Item' }] }, 'EA']]);
-    const pv2 = (await upload('products', Buffer.from(await wb.xlsx.writeBuffer()), 'xlsx').expect(201)).body;
+    const pv2 = (await upload('products', Buffer.from(writeXlsx('p', ['SKU', 'Name', 'Base UOM'], [['X-1', 'Xlsx Item', 'EA'], ['X-2', 'Rich Item', 'EA']])), 'xlsx').expect(201)).body;
     expect(pv2).toMatchObject({ valid_count: 2, error_count: 0 });
     expect(pv2.rows[1].data.name).toBe('Rich Item');
     await api('post', `data/imports/${pv2.id}/commit`).expect(201);
@@ -116,8 +133,7 @@ describe('bulk import/export API', () => {
     const csv = (await http().get('/api/v1/data/export/parties?format=csv').set(as()).buffer().expect(200)).text;
     expect(csv).toContain("'=HYPERLINK"); expect(csv).toContain('***4321'); expect(csv).not.toContain('987654321'); expect(csv).not.toContain('98-7654321');
     const res = await http().get('/api/v1/data/export/products?format=xlsx').set(as()).buffer().parse((r, cb) => { const b: Buffer[] = []; r.on('data', (d: Buffer) => b.push(d)); r.on('end', () => cb(null, Buffer.concat(b))); }).expect(200);
-    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(res.body as ArrayBuffer);
-    expect(wb.worksheets[0]!.getRow(2).getCell(1).value).toBe('HAM-1');
+    expect(readXlsx(new Uint8Array(res.body as Buffer))[1]![0]).toBe('HAM-1');
     const tpl = (await http().get('/api/v1/data/templates/products').set(as()).expect(200)).text;
     expect(tpl.trim()).toBe('sku,name,description,type,category,base_uom,purchasable,sellable,status');
     await http().get('/api/v1/data/export/parties').set(as(c2)).expect(200);
