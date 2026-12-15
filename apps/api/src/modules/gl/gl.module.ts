@@ -15,7 +15,9 @@ import { JournalsController } from './journals.controller';
 import { JournalsService } from './journals.service';
 import { PeriodsController } from './periods.controller';
 import { PeriodsService } from './periods.service';
+import { YearCloseController } from './year-close.controller';
+import { YearCloseService } from './year-close.service';
 import { GlService } from './gl.service';
 
-@Module({ imports: [LocaleModule, PlatformModule, WorkflowModule], controllers: [GlController, PeriodsController, JournalsController, PostingController, RecurringController, RevaluationController, ReportsController], providers: [GlService, PeriodsService, JournalsService, PostingService, RecurringService, RevaluationService, ReportsService], exports: [GlService, PeriodsService, JournalsService, PostingService] })
+@Module({ imports: [LocaleModule, PlatformModule, WorkflowModule], controllers: [GlController, PeriodsController, JournalsController, PostingController, RecurringController, RevaluationController, ReportsController, YearCloseController], providers: [GlService, PeriodsService, JournalsService, PostingService, RecurringService, RevaluationService, ReportsService, YearCloseService], exports: [GlService, PeriodsService, JournalsService, PostingService] })
 export class GlModule {}

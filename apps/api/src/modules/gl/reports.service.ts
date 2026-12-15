@@ -5,7 +5,7 @@ import { PG_POOL } from '../../db/db.module';
 import { LocaleService } from '../locale/locale.service';
 import { buildSection, natural, tbColumns, type AcctRow } from './report-rules';
 
-export interface Scope { bookId?: string; fundId?: string; costCenterId?: string }
+export interface Scope { bookId?: string; fundId?: string; costCenterId?: string; /** Leave year-end closing entries out (income statement, closing run). */ preClosing?: boolean }
 const D = (v: unknown) => new Decimal(String(v ?? 0));
 const day = (v: Date | string) => (typeof v === 'string' ? v : v.toISOString().slice(0, 10));
 
@@ -27,6 +27,7 @@ export class ReportsService {
     const p: unknown[] = [companyId, bookId, to, from ?? '0001-01-01']; let filt = '';
     if (s.fundId) { p.push(s.fundId); filt += ` AND l.fund_id = $${p.length}`; }
     if (s.costCenterId) { p.push(s.costCenterId); filt += ` AND l.cost_center_id = $${p.length}`; }
+    if (s.preClosing) filt += ` AND j.kind <> 'closing'`;
     const rows = await this.q(
       `SELECT l.account_id, SUM(CASE WHEN j.entry_date < $4 THEN l.debit_base - l.credit_base ELSE 0 END) AS opening,
               SUM(CASE WHEN j.entry_date >= $4 THEN l.debit_base ELSE 0 END) AS debit, SUM(CASE WHEN j.entry_date >= $4 THEN l.credit_base ELSE 0 END) AS credit
@@ -89,7 +90,7 @@ export class ReportsService {
     const { base, decimals, book } = await this.ctx(companyId, i);
     const accts = await this.accounts(companyId);
     const build = async (from: string, to: string) => {
-      const act = await this.activity(companyId, book.id, from, to, i);
+      const act = await this.activity(companyId, book.id, from, to, { ...i, preClosing: true });
       const amt = (r: AcctRow) => { const x = act.get(r.id); return x ? natural(r.normal_balance, x.debit, x.credit) : D(0); };
       const revenue = buildSection(accts, 'revenue', amt, !!i.includeZero, decimals), expenses = buildSection(accts, 'expense', amt, !!i.includeZero, decimals);
       return { revenue, expenses, netIncome: D(revenue.total).minus(expenses.total).toFixed(decimals) };

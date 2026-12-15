@@ -43,6 +43,7 @@ export const PERMISSIONS = [
   { code: 'gl.periods.read', description: 'View fiscal years and periods' },
   { code: 'gl.periods.manage', description: 'Create fiscal years; open and close periods and per-module period status' },
   { code: 'gl.periods.reopen', description: 'Reopen closed periods' },
+  { code: 'gl.periods.close_year', description: 'Run the year-end close (closing entries, periods, fiscal year)' },
   { code: 'gl.periods.lock', description: 'Permanently lock periods and fiscal years' },
   { code: 'gl.journals.read', description: 'View journal entries' },
   { code: 'gl.journals.create', description: 'Create, edit, submit and delete draft journal entries' },

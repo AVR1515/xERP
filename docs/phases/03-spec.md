@@ -61,3 +61,15 @@ Todos los reportes leen **solo asientos contabilizados** (`posted`), en moneda b
 | `GET /gl/reports/drilldown/:journalId` | Asiento con sus líneas y su origen: `manual` o el evento contable (con payload) que lo generó. |
 
 Reglas (`report-rules.ts`): saldo natural según el balance normal de la cuenta (las cuentas contra-activo salen en negativo), acumulación jerárquica hijo→padre, ramas sin importe omitidas salvo `includeZero`.
+
+## T3.7 — Cierres mensual y anual
+
+- **Cierre mensual**: ya cubierto por T3.2 (`POST /gl/periods/:id/close`, en orden, por módulo). Un período cerrado rechaza asientos (400 al enviar/contabilizar).
+- **Cierre anual** (`POST /gl/fiscal-years/:id/close`, permiso `gl.periods.close_year`; `{ retainedEarningsAccountId?, dryRun? }`, por defecto cuenta 3200):
+  1. Precondiciones: el año anterior está cerrado; no hay asientos sin contabilizar en el año; todos los períodos regulares salvo el último están cerrados; el período de ajuste (si existe) o el último período regular está abierto para recibir los asientos de cierre.
+  2. Por **libro** y por **fondo** se genera un asiento `kind = 'closing'` (fuente `gl.year_close`, idempotente) con fecha de fin de año: cada cuenta de ingreso/gasto se lleva a cero (conservando fondo, centro de costo y dimensiones) y la diferencia va a utilidades retenidas bajo el mismo fondo.
+  3. Se cierran los períodos restantes y el año pasa a `closed` (no se pueden reabrir períodos); se registra en `gl_year_closings` con auditoría. `dryRun` solo muestra el plan y la utilidad neta.
+  4. Reintentar tras un fallo parcial es seguro (asientos idempotentes).
+- Los **estados** no cambian: el estado de resultados excluye los asientos de cierre (sigue mostrando el año), el balance muestra la utilidad en `3200` y `unclosedEarnings = 0`; el mayor sí muestra los asientos de cierre.
+- **Saldos iniciales** (`GET /gl/fiscal-years/:id/opening-balances`): saldos de activos, pasivos y patrimonio arrastrados desde todo lo anterior al primer día del año; `balanced` y `unclosedPriorYears` (años previos sin cerrar con resultados pendientes). Las cuentas de resultados inician en cero.
+- Fuera de alcance (T13.5): reapertura de un año cerrado y cierres avanzados entre libros paralelos.
