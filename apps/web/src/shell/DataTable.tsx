@@ -64,7 +64,7 @@ export function DataTable<T>({ rows, columns, rowKey, exportName = 'export', pag
         <tbody>
           {view.rows.map((r) => (
             <tr key={rowKey(r)} className={onRowClick ? 'clickable' : ''} onClick={onRowClick && (() => onRowClick(r))}>
-              {visible.map((c) => <td key={c.id} className={c.align === 'right' ? 'num' : ''}>{c.format?.(r) ?? String(c.value(r) ?? '')}</td>)}
+              {visible.map((c) => <td key={c.id} className={c.align === 'right' ? 'num' : ''}>{c.render?.(r) ?? c.format?.(r) ?? String(c.value(r) ?? '')}</td>)}
             </tr>
           ))}
         </tbody>

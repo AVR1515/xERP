@@ -38,6 +38,18 @@ async function refresh(): Promise<boolean> {
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 /** Authenticated JSON request. Adds the bearer token and the active company, refreshing the token when it is about to expire. */
+/** Authenticated request with a binary body and/or response (file upload, download). */
+export async function requestBlob(method: string, path: string, body?: Blob): Promise<Response> {
+  if (access && accessExpiresAt - Date.now() < 30_000) await refresh();
+  const headers: Record<string, string> = {};
+  if (access) headers.Authorization = `Bearer ${access}`;
+  if (state.companyId) headers['X-Company-Id'] = state.companyId;
+  if (body) headers['Content-Type'] = 'application/octet-stream';
+  const res = await fetch(path, { method, headers, body });
+  if (!res.ok) { let m = res.statusText; try { m = [(await res.json())?.error?.message].flat().join(', ') || m; } catch { /* not JSON */ } throw new ApiError(res.status, m); }
+  return res;
+}
+
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (access && accessExpiresAt - Date.now() < 30_000) await refresh();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };

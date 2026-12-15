@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 export interface Column<T> {
   id: string;
   header: string;
   value: (row: T) => string | number | null | undefined;
   /** Display text when it differs from the raw value. */
   format?: (row: T) => string;
+  /** Rich cell content (controls, badges); `value`/`format` still drive sorting, search and export. */
+  render?: (row: T) => ReactNode;
   align?: 'right';
   hidden?: boolean;
 }
