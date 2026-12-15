@@ -3,11 +3,13 @@ import { PlatformModule } from '../platform/platform.module';
 import { WorkflowModule } from '../workflow/workflow.module';
 import { Module } from '@nestjs/common';
 import { GlController } from './gl.controller';
+import { PostingController } from './posting.controller';
+import { PostingService } from './posting.service';
 import { JournalsController } from './journals.controller';
 import { JournalsService } from './journals.service';
 import { PeriodsController } from './periods.controller';
 import { PeriodsService } from './periods.service';
 import { GlService } from './gl.service';
 
-@Module({ imports: [LocaleModule, PlatformModule, WorkflowModule], controllers: [GlController, PeriodsController, JournalsController], providers: [GlService, PeriodsService, JournalsService], exports: [GlService, PeriodsService, JournalsService] })
+@Module({ imports: [LocaleModule, PlatformModule, WorkflowModule], controllers: [GlController, PeriodsController, JournalsController, PostingController], providers: [GlService, PeriodsService, JournalsService, PostingService], exports: [GlService, PeriodsService, JournalsService, PostingService] })
 export class GlModule {}

@@ -26,3 +26,14 @@
 - **Adjuntos**: mediante el servicio de plataforma (`/records/gl_journal/:id/attachments`).
 - **Preparado para T3.4**: columnas `source`/`source_ref` con índice único (idempotencia por evento) y `reverses_id`/`reversed_by_id` para T3.5.
 - Permisos: `gl.journals.read|create|post`.
+
+## T3.4 — Motor de contabilización por eventos
+
+- **Principio**: los módulos de negocio nunca escriben asientos; emiten **eventos** (`POST /gl/events` o `PostingService.emit`) y el motor los convierte en asientos según **reglas configurables**.
+- **Reglas** (`gl_posting_rules`, `/gl/posting-rules`): por `eventType`, `priority` y `conditions` (`eq, ne, gt, gte, lt, lte, exists, in` sobre rutas del payload); gana la primera regla activa que coincide. Cada línea: lado, cuenta (`accountId` fija o `accountPath` = código de cuenta tomado del payload), **monto como expresión** (`invoice.subtotal + invoice.tax?`, `+ − × ÷`, paréntesis, `ruta?` = 0 si falta; evaluada con decimales exactos por un parser propio, sin `eval`), memo y descripción con plantilla, centro de costo/fondo (id o código del payload) y dimensiones desde el payload. Al guardar se valida sintaxis, cuentas contabilizables y que haya al menos un débito y un crédito.
+- **Evento** (`gl_events`): `eventType`, `sourceModule`, `sourceRef` (clave de idempotencia), fecha, moneda/tipo de cambio opcional y payload (con hash). Estados: `posted`, `failed` (con motivo), `skipped`.
+- **Idempotencia y reproducibilidad**: único por (compañía, tipo, `sourceRef`) + bloqueo asesor por clave: reenviar o enviar en paralelo el mismo evento devuelve el mismo asiento sin duplicar; el mismo `sourceRef` con payload distinto → 409. Los asientos llevan `source = event:<tipo>` y `source_ref` con índice único. Mismas reglas + mismo evento ⇒ mismas líneas.
+- **Contabilización**: `JournalsService.postSystem` crea, valida (periodo abierto, cuentas, dimensiones, balance), aprueba y contabiliza en un paso (sin aprobación humana; los asientos del sistema pueden usar cuentas de control). Si falla algo, el evento queda `failed` con el motivo y **no queda ningún asiento**; tras corregir (abrir periodo, crear cuenta, ajustar regla) se reintenta con `POST /gl/events/:id/retry` o `/gl/events/retry-failed`.
+- **Vista previa** sin escribir nada: `POST /gl/events/preview` devuelve líneas, balance y si se aceptaría hoy.
+- **Rechazos**: regla que no cuadra para el evento, montos negativos (usar el lado opuesto), cuenta/centro/fondo inexistente, ninguna regla aplicable.
+- Permisos: `gl.posting.read|manage`, `gl.events.read|submit`.

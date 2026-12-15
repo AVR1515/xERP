@@ -81,7 +81,7 @@ export class JournalsService implements OnModuleInit {
   }
 
   // ---- draft CRUD --------------------------------------------------------------------
-  async createDraft(companyId: string, userId: string, i: JournalInput, opts: { source?: string; sourceRef?: string } = {}) {
+  async createDraft(companyId: string, userId: string | null, i: JournalInput, opts: { source?: string; sourceRef?: string } = {}) {
     const { base, cur } = await this.currencyInfo(companyId, i.currency);
     const shape = lineShapeErrors(i.lines, cur.decimals); if (shape.length) throw new BadRequestException(shape);
     const rate = await this.resolveRate(companyId, base.code, cur.code, i.entryDate, i.exchangeRate);
@@ -196,7 +196,26 @@ export class JournalsService implements OnModuleInit {
   }
 
   /** Posts an approved journal: re-validates against the current period/accounts, assigns the gapless number, and makes it immutable. */
-  async post(companyId: string, user: AuthUser, id: string) {
+  async post(companyId: string, user: AuthUser, id: string) { return this.postInternal(companyId, user.id, id); }
+
+  /**
+   * Creates, validates, approves and posts a system-generated journal in one step (posting engine, T3.4).
+   * Idempotent per (source, sourceRef): a second call returns the journal already posted. Nothing is left behind on failure.
+   */
+  async postSystem(companyId: string, i: JournalInput, opts: { source: string; sourceRef: string }) {
+    const existing = (await this.q('SELECT id FROM gl_journals WHERE company_id = $1 AND source = $2 AND source_ref = $3 AND deleted_at IS NULL', [companyId, opts.source, opts.sourceRef]))[0];
+    if (existing) return this.get(companyId, existing.id);
+    const j = await this.createDraft(companyId, null, i, opts);
+    const discard = () => this.pool.query('UPDATE gl_journals SET deleted_at = now() WHERE id = $1', [j.id]);
+    try {
+      const errors = await this.validate(companyId, j);
+      if (errors.length) throw new BadRequestException(errors);
+      await this.pool.query(`UPDATE gl_journals SET status = 'approved' WHERE id = $1`, [j.id]);
+      return await this.postInternal(companyId, null, j.id);
+    } catch (e) { await discard(); throw e; }
+  }
+
+  private async postInternal(companyId: string, userId: string | null, id: string) {
     const j = await this.get(companyId, id);
     if (j.status !== 'approved') throw new ConflictException(j.status === 'posted' ? 'The journal is already posted' : 'Only approved journals can be posted');
     const errors = await this.validate(companyId, j); if (errors.length) throw new BadRequestException(errors);
@@ -206,7 +225,7 @@ export class JournalsService implements OnModuleInit {
     try {
       await c.query('BEGIN');
       const number = await this.ensureNumber(companyId, date, c);
-      const r = await c.query(`UPDATE gl_journals SET status = 'posted', number = $3, period_id = $4, posted_by = $5, posted_at = now(), version = version + 1, updated_at = now() WHERE id = $1 AND company_id = $2 AND status = 'approved'`, [id, companyId, number, period.id, user.id]);
+      const r = await c.query(`UPDATE gl_journals SET status = 'posted', number = $3, period_id = $4, posted_by = $5, posted_at = now(), version = version + 1, updated_at = now() WHERE id = $1 AND company_id = $2 AND status = 'approved'`, [id, companyId, number, period.id, userId]);
       if (!r.rowCount) throw new ConflictException('The journal changed concurrently; retry');
       await this.audit.record({ entity: JOURNAL_ENTITY, entityId: id, action: 'post', after: { number, period: period.name, totalDebit: j.total_debit }, companyId }, c);
       await c.query('COMMIT');
