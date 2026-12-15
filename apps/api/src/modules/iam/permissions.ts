@@ -12,6 +12,8 @@ export const PERMISSIONS = [
   { code: 'org.companies.update', description: 'Edit the active company' },
   { code: 'org.structure.read', description: 'View legal entities, branches and departments' },
   { code: 'org.structure.manage', description: 'Manage legal entities, branches and departments' },
+  { code: 'locale.rates.read', description: 'View exchange rates and convert amounts' },
+  { code: 'locale.rates.manage', description: 'Maintain exchange rates' },
   { code: 'audit.log.read', description: 'View the audit log' },
 ] as const;
 

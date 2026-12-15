@@ -88,3 +88,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .empty { padding: 24px 16px; color: var(--muted); text-align: center; }
 .nowrap { white-space: nowrap; }
 @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+.lang-select { margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; color: var(--muted); }
+.panel-body { padding: 16px; }
+.field.inline { flex-direction: row; align-items: center; gap: 12px; }
+.field.inline select { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; color: var(--text); }
+.num { text-align: right; }

@@ -1,36 +1,39 @@
+import type { Key } from './i18n/en';
+
 export interface NavGroup {
-  label: string;
-  items: { id: string; label: string; enabled: boolean }[];
+  label: Key;
+  items: { id: string; label: Key; enabled: boolean }[];
 }
 
 /** Module registry for the shell. Modules appear here as phases are implemented. */
 export const NAV: NavGroup[] = [
-  { label: 'Overview', items: [{ id: 'home', label: 'Home', enabled: true }] },
+  { label: 'nav.overview', items: [{ id: 'home', label: 'nav.home', enabled: true }] },
   {
-    label: 'Finance',
+    label: 'nav.finance',
     items: [
-      { id: 'gl', label: 'General Ledger', enabled: false },
-      { id: 'ap', label: 'Payables', enabled: false },
-      { id: 'ar', label: 'Receivables', enabled: false },
-      { id: 'bank', label: 'Banking', enabled: false },
+      { id: 'gl', label: 'nav.gl', enabled: false },
+      { id: 'ap', label: 'nav.ap', enabled: false },
+      { id: 'ar', label: 'nav.ar', enabled: false },
+      { id: 'bank', label: 'nav.bank', enabled: false },
     ],
   },
   {
-    label: 'Operations',
+    label: 'nav.operations',
     items: [
-      { id: 'inv', label: 'Inventory', enabled: false },
-      { id: 'proc', label: 'Procurement', enabled: false },
-      { id: 'sales', label: 'Sales', enabled: false },
+      { id: 'inv', label: 'nav.inv', enabled: false },
+      { id: 'proc', label: 'nav.proc', enabled: false },
+      { id: 'sales', label: 'nav.sales', enabled: false },
     ],
   },
-  { label: 'People', items: [{ id: 'hcm', label: 'Human Capital', enabled: false }] },
-  { label: 'Governance', items: [{ id: 'grc', label: 'Risk & Compliance', enabled: false }] },
+  { label: 'nav.people', items: [{ id: 'hcm', label: 'nav.hcm', enabled: false }] },
+  { label: 'nav.governance', items: [{ id: 'grc', label: 'nav.grc', enabled: false }] },
   {
-    label: 'Administration',
+    label: 'nav.administration',
     items: [
-      { id: 'org', label: 'Organization', enabled: true },
-      { id: 'users', label: 'Users & Roles', enabled: false },
-      { id: 'audit', label: 'Audit log', enabled: true },
+      { id: 'org', label: 'nav.org', enabled: true },
+      { id: 'locale', label: 'nav.locale', enabled: true },
+      { id: 'users', label: 'nav.users', enabled: false },
+      { id: 'audit', label: 'nav.audit', enabled: true },
     ],
   },
 ];

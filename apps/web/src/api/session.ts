@@ -4,11 +4,15 @@ interface Tokens { accessToken: string; refreshToken: string; expiresIn: number 
 export interface Me { id: string; email: string; fullName: string; permissions: string[] }
 export interface Company { id: string; code: string; name: string; base_currency: string; timezone: string; status: string; version: number }
 
-interface State { me: Me | null; companyId: string | null; ready: boolean }
+export interface Prefs { locale: string | null; timezone: string | null }
+interface State { me: Me | null; companyId: string | null; ready: boolean; prefs: Prefs }
+
+const ls = typeof localStorage === 'undefined' ? null : localStorage;
+const ss = typeof sessionStorage === 'undefined' ? null : sessionStorage;
 
 let access: string | null = null;
 let accessExpiresAt = 0;
-let state: State = { me: null, companyId: localStorage.getItem('xerp.company'), ready: false };
+let state: State = { me: null, companyId: ls?.getItem('xerp.company') ?? null, ready: false, prefs: { locale: ls?.getItem('xerp.locale') ?? null, timezone: null } };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
 
@@ -17,12 +21,12 @@ export const useSession = () => useSyncExternalStore((cb) => { listeners.add(cb)
 function store(t: Tokens) {
   access = t.accessToken;
   accessExpiresAt = Date.now() + t.expiresIn * 1000;
-  sessionStorage.setItem('xerp.refresh', t.refreshToken);
+  ss!.setItem('xerp.refresh', t.refreshToken);
 }
 
 let refreshing: Promise<boolean> | null = null;
 async function refresh(): Promise<boolean> {
-  const rt = sessionStorage.getItem('xerp.refresh');
+  const rt = ss!.getItem('xerp.refresh');
   if (!rt) return false;
   refreshing ??= fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: rt }) })
     .then(async (r) => { if (!r.ok) return false; store(await r.json()); return true; })
@@ -50,7 +54,9 @@ export async function loadMe() {
   try {
     if (!access && !(await refresh())) return set({ ready: true });
     const me = await request<Me>('GET', '/api/v1/auth/me');
-    set({ me, ready: true });
+    const prefs = await request<Prefs>('GET', '/api/v1/locale/preferences');
+    if (prefs.locale) ls?.setItem('xerp.locale', prefs.locale);
+    set({ me, ready: true, prefs: { locale: prefs.locale ?? state.prefs.locale, timezone: prefs.timezone } });
     await ensureCompany();
   } catch {
     set({ me: null, ready: true });
@@ -64,7 +70,7 @@ export async function ensureCompany() {
 }
 
 export function setCompany(id: string | null) {
-  if (id) localStorage.setItem('xerp.company', id); else localStorage.removeItem('xerp.company');
+  if (id) ls?.setItem('xerp.company', id); else ls?.removeItem('xerp.company');
   set({ companyId: id });
 }
 
@@ -77,9 +83,16 @@ export async function login(email: string, password: string) {
 }
 
 export async function logout() {
-  const rt = sessionStorage.getItem('xerp.refresh');
+  const rt = ss!.getItem('xerp.refresh');
   if (rt) await fetch('/api/v1/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: rt }) }).catch(() => undefined);
   access = null;
-  sessionStorage.removeItem('xerp.refresh');
+  ss!.removeItem('xerp.refresh');
   set({ me: null });
+}
+
+/** Changes the interface language; saved to the user's profile when signed in. */
+export async function setLocale(locale: string) {
+  ls?.setItem('xerp.locale', locale);
+  set({ prefs: { ...state.prefs, locale } });
+  if (state.me) await request('PATCH', '/api/v1/locale/preferences', { locale }).catch(() => undefined);
 }

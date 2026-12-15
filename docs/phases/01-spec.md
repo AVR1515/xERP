@@ -48,6 +48,16 @@ undeclared-route detector, refresh reuse detection.
 - `GET /audit` (permission `audit.log.read`) filters by entity, actor, action, company, date range and paginates by cursor.
 - UI: Organization and Audit log pages, company switcher, sign-in screen. UI strings are still hard-coded English until T1.4.
 
+## T1.4 — Localization (`modules/locale`, `apps/web/src/i18n`) — done
+- Currency catalogue (`loc_currencies`, with decimals per currency, JPY = 0); a company's base currency must exist in it.
+- Exchange rates are per company (`loc_exchange_rates`): latest rate on or before the date, inverse fallback, `Decimal` math,
+  half-even rounding to the target currency's decimals. API returns amounts/rates as strings (never floats).
+- Fiscal calendar derived from the company's start month. Convention: fiscal year is named after the calendar year in which it ends.
+  (GL periods with open/close status arrive in T3.2 and will build on these functions.)
+- Personal preferences (`locale`: en-US | es-PR | es-US, `timezone`) on the user; UI falls back to the browser language.
+- UI: catalogues `en.ts` / `es.ts` (a test enforces identical keys and placeholders), `useI18n()` with money/number/date helpers
+  (calendar dates are formatted without timezone drift; timestamps use the user's time zone). All existing screens migrated.
+
 ## Later tasks (details added when started)
-T1.2 enterprise auth, T1.4 localization, T1.6 common services, T1.7 numbering, T1.8 custom fields,
+T1.2 enterprise auth, T1.6 common services, T1.7 numbering, T1.8 custom fields,
 T1.9 approvals, T1.10 licensing, T1.11 UI shell, T1.12 admin UI.

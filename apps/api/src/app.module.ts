@@ -3,6 +3,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { loadConfig } from './config';
 import { DbModule } from './db/db.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { LocaleModule } from './modules/locale/locale.module';
 import { OrgModule } from './modules/org/org.module';
 import { IamModule } from './modules/iam/iam.module';
 import { HealthController } from './health/health.controller';
@@ -19,6 +20,7 @@ import { HealthController } from './health/health.controller';
     AuditModule,
     IamModule,
     OrgModule,
+    LocaleModule,
   ],
   controllers: [HealthController],
 })

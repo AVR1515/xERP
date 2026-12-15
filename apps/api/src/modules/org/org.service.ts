@@ -61,6 +61,7 @@ export class OrgService {
       );
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw new ConflictException('Company code already exists');
+      if ((e as { code?: string }).code === '23503') throw new BadRequestException('Unknown base currency');
       throw e;
     }
     const created = await this.getCompany(id);
@@ -70,12 +71,17 @@ export class OrgService {
 
   async updateCompany(companyId: string, patch: { name?: string; baseCurrency?: string; timezone?: string; fiscalYearStartMonth?: number; status?: 'active' | 'inactive'; version: number }) {
     const before = await this.getCompany(companyId);
-    const r = await this.pool.query(
+    const r = await this.pool
+      .query(
       `UPDATE org_companies SET name = COALESCE($2, name), base_currency = COALESCE($3, base_currency), timezone = COALESCE($4, timezone),
          fiscal_year_start_month = COALESCE($5, fiscal_year_start_month), status = COALESCE($6, status), version = version + 1, updated_at = now()
        WHERE id = $1 AND version = $7 AND deleted_at IS NULL`,
       [companyId, patch.name ?? null, patch.baseCurrency ?? null, patch.timezone ?? null, patch.fiscalYearStartMonth ?? null, patch.status ?? null, patch.version],
-    );
+      )
+      .catch((e: { code?: string }) => {
+        if (e.code === '23503') throw new BadRequestException('Unknown base currency');
+        throw e;
+      });
     if (!r.rowCount) throw new ConflictException('The company was modified by someone else; reload and retry');
     const after = await this.getCompany(companyId);
     await this.audit.record({ entity: 'company', entityId: companyId, action: 'update', before, after, companyId });
