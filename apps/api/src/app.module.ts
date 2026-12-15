@@ -8,6 +8,7 @@ import { LicensingModule } from './modules/licensing/licensing.module';
 import { TaxModule } from './modules/tax/tax.module';
 import { ApModule } from './modules/ap/ap.module';
 import { BankModule } from './modules/bank/bank.module';
+import { InvModule } from './modules/inv/inv.module';
 import { FinReportsModule } from './modules/finreports/finreports.module';
 import { PrintModule } from './modules/print/print.module';
 import { ArModule } from './modules/ar/ar.module';
@@ -39,7 +40,7 @@ import { HealthController } from './health/health.controller';
     GlModule,
     TaxModule,
     ApModule,
-    ArModule, BankModule, FinReportsModule, PrintModule,
+    ArModule, BankModule, InvModule, FinReportsModule, PrintModule,
   ],
   controllers: [HealthController],
 })

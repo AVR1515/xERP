@@ -150,7 +150,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T4.8** Plantillas de documentos imprimibles (facturas, cheques, recibos) personalizables. · needs: T4.2, T4.4
 
 ### FASE 5 — Inventario y almacenes (`inv`)
-- [ ] **T5.1** Almacenes, ubicaciones, tipos de movimiento, transferencias entre almacenes. · needs: Fase 2
+- [x] **T5.1** Almacenes, ubicaciones, tipos de movimiento, transferencias entre almacenes. · needs: Fase 2
 - [ ] **T5.2** Lotes, series, vencimientos, trazabilidad hacia adelante y atrás. · needs: T5.1
 - [ ] **T5.3** Valoración (FIFO, costo promedio, estándar), costos landed, ajustes y revaluaciones. · needs: T5.1, T3.4
 - [ ] **T5.4** Disponibilidad y reservas; conteos físicos y cíclicos. · needs: T5.1
