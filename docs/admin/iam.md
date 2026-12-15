@@ -7,3 +7,10 @@
 - Five failed logins lock the account for 15 minutes.
 - Roles are sets of permissions (`<module>.<resource>.<action>`). The built-in `admin` role always has every permission and cannot be edited.
 - API reference: `/docs` (OpenAPI).
+
+## Two-step verification and single sign-on
+- Users enable TOTP under *Administration → Account security* (QR code + 10 one-time recovery codes). An administrator with `iam.users.update` can reset a user's 2FA.
+- Administrators configure OIDC, SAML and LDAP/Active Directory providers via `/api/v1/iam/auth-providers` (permission `iam.auth.manage`).
+  Set `PUBLIC_URL` to the externally visible address: it forms the redirect/ACS URLs (`/api/v1/auth/sso/callback`, `/api/v1/auth/saml/<id>/acs`) registered at the identity provider.
+- Set `SECRETS_KEY` (32+ random characters) to encrypt provider and TOTP secrets; otherwise `JWT_SECRET` is used. Changing it makes stored secrets unreadable.
+- Enabled providers appear as buttons on the sign-in page; LDAP providers switch the form to directory credentials.

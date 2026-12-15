@@ -5,9 +5,11 @@ import { loadConfig } from '../../config';
 import { PG_POOL } from '../../db/db.module';
 import { AuditService } from '../audit/audit.service';
 import { DUMMY_HASH, hashPassword, passwordPolicyIssues, verifyPassword } from './passwords';
-import { hashRefreshToken, newRefreshToken, signAccessToken } from './tokens';
+import { decryptSecret, encryptSecret } from './crypto-secrets';
+import { hashRefreshToken, newRefreshToken, signAccessToken, verifyAccessToken } from './tokens';
+import { generateTotpSecret, hashRecoveryCode, newRecoveryCodes, otpauthUri, verifyTotp } from './totp';
 
-export interface AuthUser { id: string; email: string; fullName: string; permissions: Set<string>; companyAccess: 'all' | string[] }
+export interface AuthUser { id: string; email: string; fullName: string; permissions: Set<string>; companyAccess: 'all' | string[]; twoFactorEnabled: boolean }
 export interface RoleAssignment { roleId: string; companyId?: string | null }
 export interface UserRow { id: string; email: string; full_name: string; status: string; must_change_password: boolean; created_at: Date; version: number }
 
@@ -23,7 +25,7 @@ export class IamService {
 
   async login(email: string, password: string) {
     const { rows } = await this.pool.query(
-      'SELECT id, email, password_hash, status, failed_attempts, locked_until FROM iam_users WHERE lower(email) = lower($1) AND deleted_at IS NULL',
+      'SELECT id, email, password_hash, status, failed_attempts, locked_until, totp_enabled FROM iam_users WHERE lower(email) = lower($1) AND deleted_at IS NULL',
       [email],
     );
     const u = rows[0];
@@ -37,7 +39,8 @@ export class IamService {
       await this.audit.record({ entity: 'user', entityId: u.id, action: 'login_blocked', after: { email: u.email }, actor: null });
       throw new UnauthorizedException('Account temporarily locked');
     }
-    const ok = await verifyPassword(password, u.password_hash);
+    // Accounts without a local password (SSO/LDAP only) can never sign in here; still spend the hashing time.
+    const ok = u.password_hash ? await verifyPassword(password, u.password_hash) : (await verifyPassword(password, await DUMMY_HASH), false);
     if (!ok || u.status !== 'active') {
       await this.audit.record({ entity: 'user', entityId: u.id, action: 'login_failed', after: { email: u.email }, actor: null });
       if (!ok) {
@@ -50,9 +53,110 @@ export class IamService {
       }
       throw generic;
     }
-    await this.pool.query('UPDATE iam_users SET failed_attempts = 0, locked_until = NULL WHERE id = $1', [u.id]);
-    await this.audit.record({ entity: 'user', entityId: u.id, action: 'login', actor: { id: u.id, email: u.email } });
-    return this.issueTokens(u.id);
+    if (u.totp_enabled) {
+      // Password was right; the session is only issued after the second factor.
+      return { mfaRequired: true as const, mfaToken: signAccessToken(u.id, this.config.JWT_SECRET, 300, Date.now(), 'mfa') };
+    }
+    return this.completeLogin(u.id, u.email, 'password');
+  }
+
+  /** Resets the failure counter, audits and issues tokens. Shared by every sign-in method. */
+  async completeLogin(userId: string, email: string, method: string) {
+    await this.pool.query('UPDATE iam_users SET failed_attempts = 0, locked_until = NULL WHERE id = $1', [userId]);
+    await this.audit.record({ entity: 'user', entityId: userId, action: 'login', after: { method }, actor: { id: userId, email } });
+    return this.issueTokens(userId);
+  }
+
+  private async registerFailure(userId: string, email: string, why: string) {
+    await this.pool.query(
+      `UPDATE iam_users SET failed_attempts = failed_attempts + 1,
+         locked_until = CASE WHEN failed_attempts + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE locked_until END WHERE id = $1`,
+      [userId, MAX_FAILURES, LOCK_MINUTES],
+    );
+    await this.audit.record({ entity: 'user', entityId: userId, action: 'login_failed', after: { email, reason: why }, actor: null });
+  }
+
+  /** Second step of a password login for users with two-factor enabled. Accepts a TOTP code or a single-use recovery code. */
+  async loginMfa(mfaToken: string, input: { code?: string; recoveryCode?: string }) {
+    const bad = new UnauthorizedException('Invalid or expired verification');
+    const claims = verifyAccessToken(mfaToken, this.config.JWT_SECRET, Date.now(), 'mfa');
+    if (!claims) throw bad;
+    const { rows } = await this.pool.query(
+      "SELECT id, email, status, locked_until, totp_enabled, totp_secret_enc, totp_last_step, totp_recovery_hashes FROM iam_users WHERE id = $1 AND deleted_at IS NULL",
+      [claims.sub],
+    );
+    const u = rows[0];
+    if (!u || u.status !== 'active' || !u.totp_enabled || !u.totp_secret_enc) throw bad;
+    if (u.locked_until && u.locked_until > new Date()) throw new UnauthorizedException('Account temporarily locked');
+
+    let ok = false;
+    if (input.code) {
+      const step = verifyTotp(decryptSecret(u.totp_secret_enc), input.code);
+      // A step can be used once: replaying the same code (even within its window) fails.
+      if (step !== null && (u.totp_last_step === null || step > Number(u.totp_last_step))) {
+        const r = await this.pool.query('UPDATE iam_users SET totp_last_step = $2 WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)', [u.id, step]);
+        ok = (r.rowCount ?? 0) > 0;
+      }
+    } else if (input.recoveryCode) {
+      const h = hashRecoveryCode(input.recoveryCode);
+      const r = await this.pool.query('UPDATE iam_users SET totp_recovery_hashes = array_remove(totp_recovery_hashes, $2) WHERE id = $1 AND $2 = ANY(totp_recovery_hashes)', [u.id, h]);
+      ok = (r.rowCount ?? 0) > 0;
+      if (ok) await this.audit.record({ entity: 'user', entityId: u.id, action: 'recovery_code_used', actor: { id: u.id, email: u.email } });
+    }
+    if (!ok) {
+      await this.registerFailure(u.id, u.email, 'mfa');
+      throw bad;
+    }
+    return this.completeLogin(u.id, u.email, input.code ? 'password+totp' : 'password+recovery');
+  }
+
+  // ---- two-factor management --------------------------------------------------------
+
+  /** Step 1: create a pending secret. Nothing is enforced until `enableTotp` proves the user can generate codes. */
+  async beginTotpSetup(user: AuthUser) {
+    if (user.twoFactorEnabled) throw new ConflictException('Two-factor authentication is already enabled');
+    const secret = generateTotpSecret();
+    await this.pool.query('UPDATE iam_users SET totp_secret_enc = $2, totp_last_step = NULL WHERE id = $1', [user.id, encryptSecret(secret)]);
+    return { secret, otpauthUri: otpauthUri('xERP', user.email, secret) };
+  }
+
+  async enableTotp(user: AuthUser, code: string) {
+    const { rows } = await this.pool.query('SELECT totp_secret_enc, totp_enabled FROM iam_users WHERE id = $1', [user.id]);
+    const row = rows[0];
+    if (!row?.totp_secret_enc) throw new BadRequestException('Start setup first');
+    if (row.totp_enabled) throw new ConflictException('Two-factor authentication is already enabled');
+    const step = verifyTotp(decryptSecret(row.totp_secret_enc), code);
+    if (step === null) throw new BadRequestException('Invalid code');
+    const { codes, hashes } = newRecoveryCodes();
+    await this.pool.query('UPDATE iam_users SET totp_enabled = true, totp_last_step = $2, totp_recovery_hashes = $3 WHERE id = $1', [user.id, step, hashes]);
+    await this.audit.record({ entity: 'user', entityId: user.id, action: 'enable_2fa' });
+    return { recoveryCodes: codes };
+  }
+
+  /** Disabling requires proof: the current password (when the account has one) plus a valid TOTP or recovery code. */
+  async disableTotp(user: AuthUser, input: { password?: string; code?: string; recoveryCode?: string }) {
+    const { rows } = await this.pool.query('SELECT password_hash, totp_secret_enc, totp_enabled, totp_last_step, totp_recovery_hashes FROM iam_users WHERE id = $1', [user.id]);
+    const u = rows[0];
+    if (!u?.totp_enabled) throw new BadRequestException('Two-factor authentication is not enabled');
+    if (u.password_hash && !(input.password && (await verifyPassword(input.password, u.password_hash)))) throw new UnauthorizedException('Invalid credentials');
+    let ok = false;
+    if (input.code) {
+      const step = verifyTotp(decryptSecret(u.totp_secret_enc), input.code);
+      ok = step !== null && (u.totp_last_step === null || step > Number(u.totp_last_step));
+    } else if (input.recoveryCode) {
+      ok = (u.totp_recovery_hashes as string[]).includes(hashRecoveryCode(input.recoveryCode));
+    }
+    if (!ok) throw new UnauthorizedException('Invalid verification code');
+    await this.pool.query("UPDATE iam_users SET totp_enabled = false, totp_secret_enc = NULL, totp_last_step = NULL, totp_recovery_hashes = '{}' WHERE id = $1", [user.id]);
+    await this.audit.record({ entity: 'user', entityId: user.id, action: 'disable_2fa' });
+  }
+
+  /** Administrator help for a user who lost both their device and recovery codes. */
+  async adminResetTotp(userId: string) {
+    const r = await this.pool.query("UPDATE iam_users SET totp_enabled = false, totp_secret_enc = NULL, totp_last_step = NULL, totp_recovery_hashes = '{}' WHERE id = $1 AND deleted_at IS NULL", [userId]);
+    if (!r.rowCount) throw new NotFoundException('User not found');
+    await this.pool.query('UPDATE iam_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
+    await this.audit.record({ entity: 'user', entityId: userId, action: 'reset_2fa' });
   }
 
   async refresh(refreshToken: string) {
@@ -76,7 +180,7 @@ export class IamService {
     await this.pool.query('UPDATE iam_refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL', [hashRefreshToken(refreshToken)]);
   }
 
-  private async issueTokens(userId: string) {
+  async issueTokens(userId: string) {
     const c = this.config;
     const rt = newRefreshToken();
     await this.pool.query(
@@ -95,7 +199,7 @@ export class IamService {
    * instance-wide assignments always, company-scoped ones only for the active company.
    */
   async loadAuthUser(userId: string, companyId?: string): Promise<AuthUser | null> {
-    const u = await this.pool.query("SELECT id, email, full_name FROM iam_users WHERE id = $1 AND status = 'active' AND deleted_at IS NULL", [userId]);
+    const u = await this.pool.query("SELECT id, email, full_name, totp_enabled FROM iam_users WHERE id = $1 AND status = 'active' AND deleted_at IS NULL", [userId]);
     if (!u.rowCount) return null;
     const p = await this.pool.query(
       `SELECT DISTINCT rp.permission FROM iam_user_roles ur JOIN iam_role_permissions rp ON rp.role_id = ur.role_id
@@ -104,7 +208,7 @@ export class IamService {
     );
     const a = await this.pool.query('SELECT company_id FROM iam_user_roles WHERE user_id = $1', [userId]);
     const companyAccess: 'all' | string[] = a.rows.some((r) => r.company_id === null) ? 'all' : [...new Set<string>(a.rows.map((r) => r.company_id as string))];
-    return { id: u.rows[0].id, email: u.rows[0].email, fullName: u.rows[0].full_name, permissions: new Set(p.rows.map((r) => r.permission as string)), companyAccess };
+    return { id: u.rows[0].id, email: u.rows[0].email, fullName: u.rows[0].full_name, permissions: new Set(p.rows.map((r) => r.permission as string)), companyAccess, twoFactorEnabled: u.rows[0].totp_enabled };
   }
 
   /** True when the user may operate in the company (assignment exists) and the company is active. */
@@ -147,6 +251,25 @@ export class IamService {
     const created = await this.getUser(id);
     await this.audit.record({ entity: 'user', entityId: id, action: 'create', after: created });
     return created;
+  }
+
+  /** Account for a person who signs in through an external provider: no local password. */
+  async createExternalUser(email: string, fullName: string) {
+    const id = uuidv7();
+    try {
+      await this.pool.query('INSERT INTO iam_users (id, email, full_name, password_hash, must_change_password) VALUES ($1, $2, $3, NULL, false)', [id, email.trim(), fullName]);
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') throw new ConflictException('Email already in use');
+      throw e;
+    }
+    const created = await this.getUser(id);
+    await this.audit.record({ entity: 'user', entityId: id, action: 'create', after: { ...created, source: 'external' } });
+    return created;
+  }
+
+  async findUserByEmail(email: string): Promise<{ id: string; email: string; status: string } | null> {
+    const r = await this.pool.query('SELECT id, email, status FROM iam_users WHERE lower(email) = lower($1) AND deleted_at IS NULL', [email]);
+    return r.rows[0] ?? null;
   }
 
   async updateUser(id: string, patch: { fullName?: string; status?: 'active' | 'disabled'; version: number }) {

@@ -58,6 +58,16 @@ undeclared-route detector, refresh reuse detection.
 - UI: catalogues `en.ts` / `es.ts` (a test enforces identical keys and placeholders), `useI18n()` with money/number/date helpers
   (calendar dates are formatted without timezone drift; timestamps use the user's time zone). All existing screens migrated.
 
+## T1.2 Enterprise authentication
+- **2FA (TOTP, RFC 6238)**: SHA-1/6 digits/30 s, ±1 step window, replay blocked via `totp_last_step`; 10 recovery codes stored hashed.
+  Login returns `{mfaRequired, mfaToken}` (short-lived JWT, purpose `mfa`) and `POST /auth/login/mfa` completes it. Secrets encrypted at rest (AES-256-GCM).
+- **Providers** (`iam_auth_providers`, admin-managed with `iam.auth.manage`; secrets never returned):
+  OIDC (authorization code + PKCE + state + nonce, ID-token verified with JWKS), LDAP/AD (service bind → search → user bind, RFC 4515 escaping,
+  empty passwords rejected, generic 401), SAML 2.0 (signed assertions required, SP-initiated only, assertion-ID replay protection).
+- External identities link to a local user only by verified email from a trusted provider; auto-provisioning is optional per provider.
+- Browser flows never put tokens in URLs: the callback redirects with a one-time exchange code redeemed through `POST /auth/sso/exchange`.
+- Tests: mock OIDC IdP, ldapjs directory, SAML IdP with a generated certificate and xml-crypto signatures.
+
 ## Later tasks (details added when started)
-T1.2 enterprise auth, T1.6 common services, T1.7 numbering, T1.8 custom fields,
+T1.6 common services, T1.7 numbering, T1.8 custom fields,
 T1.9 approvals, T1.10 licensing, T1.11 UI shell, T1.12 admin UI.

@@ -5,6 +5,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().default(3000),
   DATABASE_URL: z.string().default('postgres://xerp:xerp@localhost:5432/xerp'),
   JWT_SECRET: z.string().default('dev-only-secret-change-me-before-production-00'),
+  SECRETS_KEY: z.string().min(16).optional(),
+  PUBLIC_URL: z.string().url().default('http://localhost:5173'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().default(30),
   BOOTSTRAP_ADMIN_EMAIL: z.string().email().optional(),

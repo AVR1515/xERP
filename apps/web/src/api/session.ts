@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 interface Tokens { accessToken: string; refreshToken: string; expiresIn: number }
-export interface Me { id: string; email: string; fullName: string; permissions: string[] }
+export interface Me { id: string; email: string; fullName: string; permissions: string[]; twoFactorEnabled?: boolean }
 export interface Company { id: string; code: string; name: string; base_currency: string; timezone: string; status: string; version: number }
 
 export interface Prefs { locale: string | null; timezone: string | null }
@@ -50,6 +50,8 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   return json as T;
 }
 
+export async function refreshMe() { set({ me: await request<Me>('GET', '/api/v1/auth/me') }); }
+
 export async function loadMe() {
   try {
     if (!access && !(await refresh())) return set({ ready: true });
@@ -74,13 +76,29 @@ export function setCompany(id: string | null) {
   set({ companyId: id });
 }
 
-export async function login(email: string, password: string) {
-  const res = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+export interface LoginResult { mfaToken?: string }
+export interface AuthProvider { id: string; type: 'oidc' | 'ldap' | 'saml'; name: string }
+
+async function post(path: string, body: unknown) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, json?.error?.message ?? 'Unable to sign in');
-  store(json);
-  await loadMe();
+  return json;
 }
+
+async function accept(json: { mfaRequired?: boolean; mfaToken?: string }): Promise<LoginResult> {
+  if (json.mfaRequired) return { mfaToken: json.mfaToken };
+  store(json as unknown as Tokens);
+  await loadMe();
+  return {};
+}
+
+/** Password sign-in. Resolves with an `mfaToken` when a second factor is still required. */
+export const login = async (email: string, password: string) => accept(await post('/api/v1/auth/login', { email, password }));
+export const loginMfa = async (mfaToken: string, input: { code?: string; recoveryCode?: string }) => accept(await post('/api/v1/auth/login/mfa', { mfaToken, ...input }));
+export const ldapLogin = async (providerId: string, username: string, password: string) => accept(await post('/api/v1/auth/ldap/login', { providerId, username, password }));
+export const redeemSsoCode = async (code: string) => accept(await post('/api/v1/auth/sso/exchange', { code }));
+export const listProviders = async (): Promise<AuthProvider[]> => (await fetch('/api/v1/auth/providers')).json();
 
 export async function logout() {
   const rt = ss!.getItem('xerp.refresh');

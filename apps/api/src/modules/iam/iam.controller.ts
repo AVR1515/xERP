@@ -7,6 +7,9 @@ import { IamService } from './iam.service';
 import { ALL_PERMISSION_CODES, Authenticated, PERMISSIONS, Public, RequirePermission } from './permissions';
 
 const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
+const mfaSchema = z.object({ mfaToken: z.string().min(1), code: z.string().optional(), recoveryCode: z.string().optional() }).refine((b) => b.code || b.recoveryCode, 'code or recoveryCode is required');
+const codeSchema = z.object({ code: z.string().regex(/^\d{6}$/, 'must be 6 digits') });
+const disable2faSchema = z.object({ password: z.string().optional(), code: z.string().optional(), recoveryCode: z.string().optional() });
 const tokenSchema = z.object({ refreshToken: z.string().min(1) });
 const createUserSchema = z.object({ email: z.string().email(), fullName: z.string().min(1).max(200), password: z.string(), mustChangePassword: z.boolean().optional() });
 const updateUserSchema = z.object({ fullName: z.string().min(1).max(200).optional(), status: z.enum(['active', 'disabled']).optional(), version: z.number().int() });
@@ -31,6 +34,24 @@ export class AuthController {
     return this.iam.login(b.email, b.password);
   }
 
+  @Public() @Post('login/mfa')
+  loginMfa(@Body() body: unknown) {
+    const b = parse(mfaSchema, body);
+    return this.iam.loginMfa(b.mfaToken, b);
+  }
+
+  @ApiBearerAuth() @Authenticated() @Post('2fa/setup')
+  setup2fa(@Req() req: AuthedRequest) { return this.iam.beginTotpSetup(req.user!); }
+
+  @ApiBearerAuth() @Authenticated() @Post('2fa/enable')
+  enable2fa(@Req() req: AuthedRequest, @Body() body: unknown) { return this.iam.enableTotp(req.user!, parse(codeSchema, body).code); }
+
+  @ApiBearerAuth() @Authenticated() @Post('2fa/disable')
+  async disable2fa(@Req() req: AuthedRequest, @Body() body: unknown) {
+    await this.iam.disableTotp(req.user!, parse(disable2faSchema, body));
+    return { status: 'ok' };
+  }
+
   @Public() @Post('refresh')
   refresh(@Body() body: unknown) {
     return this.iam.refresh(parse(tokenSchema, body).refreshToken);
@@ -45,7 +66,7 @@ export class AuthController {
   @ApiBearerAuth() @Authenticated() @Get('me')
   me(@Req() req: AuthedRequest) {
     const u = req.user!;
-    return { id: u.id, email: u.email, fullName: u.fullName, permissions: [...u.permissions].sort() };
+    return { id: u.id, email: u.email, fullName: u.fullName, twoFactorEnabled: u.twoFactorEnabled, permissions: [...u.permissions].sort() };
   }
 }
 
@@ -70,6 +91,12 @@ export class IamController {
   @RequirePermission('iam.users.update') @Post('users/:id/reset-password')
   async resetPassword(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     await this.iam.resetPassword(id, parse(passwordSchema, body).password);
+    return { status: 'ok' };
+  }
+
+  @RequirePermission('iam.users.update') @Post('users/:id/reset-2fa')
+  async reset2fa(@Param('id', ParseUUIDPipe) id: string) {
+    await this.iam.adminResetTotp(id);
     return { status: 'ok' };
   }
 

@@ -34,6 +34,7 @@ export const NAV: NavGroup[] = [
       { id: 'locale', label: 'nav.locale', enabled: true },
       { id: 'users', label: 'nav.users', enabled: false },
       { id: 'audit', label: 'nav.audit', enabled: true },
+      { id: 'security', label: 'nav.security', enabled: true },
     ],
   },
 ];

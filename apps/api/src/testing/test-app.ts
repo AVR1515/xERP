@@ -20,6 +20,7 @@ export async function createTestApp() {
   process.env.BOOTSTRAP_ADMIN_EMAIL = ADMIN_EMAIL;
   process.env.BOOTSTRAP_ADMIN_PASSWORD = ADMIN_PASSWORD;
   process.env.LOG_LEVEL = 'fatal';
+  process.env.PUBLIC_URL = 'http://app.test';
 
   const pool = createPool(url.toString());
   await migrate(pool);

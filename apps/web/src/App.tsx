@@ -7,6 +7,7 @@ import type { Key } from './i18n/en';
 import { Login } from './Login';
 import { NAV } from './nav';
 import { AuditLog, Localization, Organization } from './pages';
+import { Security } from './Security';
 
 function useReady() {
   return useQuery({
@@ -87,6 +88,7 @@ function Shell() {
           {page === 'org' && <Organization />}
           {page === 'locale' && <Localization />}
           {page === 'audit' && <AuditLog />}
+          {page === 'security' && <Security />}
           {page === 'home' && <Home />}
         </main>
       </div>
