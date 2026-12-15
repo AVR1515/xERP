@@ -84,3 +84,13 @@
 **Conciliación del extracto** (`GET /bank/statements/:id/reconciliation`): saldo del extracto + depósitos en tránsito − cheques pendientes = saldo contable + partidas del banco no registradas; diferencia 0 requerida. `POST …/finalize` exige cero líneas sin conciliar y diferencia 0; el extracto queda `reconciled` y sus líneas bloqueadas. Saldos del extracto ajustables con `PUT …/balances` mientras esté abierto.
 
 **Permisos**: `bank.statements.read/import`, `bank.recon.match/adjust/finalize`, `bank.rules.manage`. **Pruebas**: `modules/bank/bank.test.ts` (13). **UI**: módulo Bancos (atajo `b`) con pestañas Conciliar / Extractos / Reglas, importación por archivo, conciliación asistida y registro de asientos; i18n en/es.
+
+## T4.7 — Reportes financieros (`modules/finreports/*`, UI `apps/web/src/finreports`)
+
+Permiso único `reports.finance.read`; endpoints bajo `/reports`.
+
+- **Impuesto de ventas / IVU** (`GET /reports/sales-tax?from&to`): por jurisdicción y tasa, ventas gravadas, ventas exentas (certificado en archivo) e impuesto cobrado, **neto de notas de crédito** y convertido a moneda base; incluye impuesto de uso autoevaluado de CxP. Los totales (ventas netas, gravadas, exentas, no gravadas, IVU cobrado vs. impuesto de ventas) cuentan cada línea de venta una sola vez aunque varias jurisdicciones la graven. Solo documentos contabilizados (los anulados quedan fuera).
+- **Antigüedad CxC** (`GET /reports/ar-aging`, reutiliza T4.5) y **CxP** (`GET /reports/ap-aging?asOf&supplierId`): cubetas corriente/1–30/31–60/61–90/90+ por cliente o proveedor y moneda, con créditos disponibles; el saldo de CxP descuenta retenciones, aplicaciones y pagos.
+- **Flujo de efectivo** (`GET /reports/cash-flow?from&to`): método directo a partir de los asientos de las cuentas contables de los bancos; cada movimiento se clasifica por la cuenta contraria (ingresos/gastos, cuentas por cobrar/pagar y pasivo corriente → operación; activos desde 1500 → inversión; pasivos desde 2500 y patrimonio → financiamiento). Saldo inicial + cambio neto = saldo final (`reconciles`). La clasificación por códigos del plan estándar es una heurística; un atributo por cuenta llegará con la tesorería (T13.3).
+- **UI**: módulo «Reportes financieros» (atajo `r`) con cuatro pestañas, tarjetas resumen y exportación CSV; i18n en/es.
+- **Pruebas**: `modules/finreports/finreports.test.ts` (5).

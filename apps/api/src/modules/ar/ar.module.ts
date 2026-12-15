@@ -11,5 +11,5 @@ import { CollectionsController } from './collections.controller';
 import { CollectionsService } from './collections.service';
 import { CreditService } from './credit.service';
 
-@Module({ imports: [GlModule, LocaleModule, MasterdataModule, PlatformModule, TaxModule, WorkflowModule], controllers: [ArController, CollectionsController], providers: [ArService, CreditService, CollectionsService], exports: [ArService, CreditService] })
+@Module({ imports: [GlModule, LocaleModule, MasterdataModule, PlatformModule, TaxModule, WorkflowModule], controllers: [ArController, CollectionsController], providers: [ArService, CreditService, CollectionsService], exports: [ArService, CreditService, CollectionsService] })
 export class ArModule {}
