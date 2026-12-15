@@ -94,3 +94,16 @@ Permiso único `reports.finance.read`; endpoints bajo `/reports`.
 - **Flujo de efectivo** (`GET /reports/cash-flow?from&to`): método directo a partir de los asientos de las cuentas contables de los bancos; cada movimiento se clasifica por la cuenta contraria (ingresos/gastos, cuentas por cobrar/pagar y pasivo corriente → operación; activos desde 1500 → inversión; pasivos desde 2500 y patrimonio → financiamiento). Saldo inicial + cambio neto = saldo final (`reconciles`). La clasificación por códigos del plan estándar es una heurística; un atributo por cuenta llegará con la tesorería (T13.3).
 - **UI**: módulo «Reportes financieros» (atajo `r`) con cuatro pestañas, tarjetas resumen y exportación CSV; i18n en/es.
 - **Pruebas**: `modules/finreports/finreports.test.ts` (5).
+
+## T4.8 — Plantillas de documentos imprimibles (`modules/print/*`, UI `apps/web/src/printing`)
+
+**Migración** `0029_doc_templates.sql`: `doc_templates` (tipo de documento, nombre, idioma, HTML, CSS, predeterminada por empresa+tipo+idioma, versión).
+
+**Documentos**: `ar_invoice` (facturas, notas de débito y crédito), `ar_receipt` (recibos de cobro) y `ap_check` (cheque con talón y monto en letras). Cada uno trae plantilla predefinida en **inglés y español** (carta, estilo sobrio de un solo acento).
+
+**Motor de plantillas** (`template-engine.ts`, sin ejecución de código): `{{campo.ruta}}` (siempre escapado), formateadores `money`, `date`, `number`, `upper` (según idioma y moneda del documento), `{{#each}}`, `{{#if}}…{{else}}…{{/if}}`, `{{@number}}`, acceso solo a propiedades propias (sin prototipos), límites (200 KB de plantilla, 1000 filas, 2 MB de salida, anidación máxima 8). Los errores de sintaxis indican la línea. Se rechaza al guardar marcado peligroso (`script`, `iframe`, `on*=`, `javascript:`, `@import`, `url()` externo en CSS).
+
+**API**: `GET/POST/PUT/DELETE /print/templates` (bloqueo optimista por versión; nombre único por tipo; una predeterminada por tipo e idioma), `GET /print/templates/builtin/:docType` (base y campos disponibles), `POST /print/templates/preview` (vista previa con datos de ejemplo). Impresión: `GET /print/ar-documents/:id`, `/print/ar-receipts/:id`, `/print/ap-payments/:id/check` (`?locale=&templateId=`). Responden HTML con `Content-Security-Policy: default-src 'none'; sandbox` y `nosniff`; solo se imprimen documentos aprobados/contabilizados (los anulados llevan sello VOID/ANULADO); cada impresión queda en auditoría (`print`, `print_check`). El PDF se obtiene con «Imprimir» del navegador (CSS `@page` carta).
+
+**Permisos**: `print.templates.read/manage` (la impresión usa `ar.documents.read`, `ar.receipts.read`, `ap.payments.read`). **UI**: «Plantillas de documentos» (atajo `t`): editor HTML/CSS con vista previa en vivo en un iframe aislado, plantilla predeterminada, guardar como nueva, eliminar. **Pruebas**: `modules/print/print.test.ts` (10).
+- Fuera de alcance: datos fiscales/dirección de la empresa y logotipo gestionados (hoy se pueden incrustar como `data:image`), PDF generado en servidor, plantillas de estados de cuenta y cartas de cobranza (T8.4: diseñador visual).

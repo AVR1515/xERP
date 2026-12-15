@@ -63,6 +63,8 @@ export const PERMISSIONS = [
   { code: 'ar.receipts.void', description: 'Void customer receipts' },
   { code: 'ar.collections.read', description: 'View receivables aging, the collections worklist and reminders' },
   { code: 'ar.collections.manage', description: 'Configure collections, run reminders and late fees, set credit limits and holds' },
+  { code: 'print.templates.read', description: 'View printable document templates and preview them' },
+  { code: 'print.templates.manage', description: 'Create, edit and delete printable document templates' },
   { code: 'reports.finance.read', description: 'View tax, aging and cash flow reports' },
   { code: 'bank.statements.read', description: 'View bank statements and reconciliation' },
   { code: 'bank.statements.import', description: 'Import bank statements (OFX, CSV, BAI2)' },

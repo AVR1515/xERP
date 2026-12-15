@@ -9,6 +9,7 @@ import { TaxModule } from './modules/tax/tax.module';
 import { ApModule } from './modules/ap/ap.module';
 import { BankModule } from './modules/bank/bank.module';
 import { FinReportsModule } from './modules/finreports/finreports.module';
+import { PrintModule } from './modules/print/print.module';
 import { ArModule } from './modules/ar/ar.module';
 import { GlModule } from './modules/gl/gl.module';
 import { MasterdataModule } from './modules/masterdata/masterdata.module';
@@ -38,7 +39,7 @@ import { HealthController } from './health/health.controller';
     GlModule,
     TaxModule,
     ApModule,
-    ArModule, BankModule, FinReportsModule,
+    ArModule, BankModule, FinReportsModule, PrintModule,
   ],
   controllers: [HealthController],
 })

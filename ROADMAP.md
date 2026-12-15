@@ -147,7 +147,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T4.5** Cobranza: antigüedad de saldos, recordatorios, cargos por mora, límites de crédito. · needs: T4.4
 - [x] **T4.6** Bancos: cuentas, importación de extractos (OFX/CSV/BAI2), conciliación manual y por reglas. · needs: T4.3, T4.4
 - [x] **T4.7** Reportes de impuestos (ventas/IVU), antigüedad de AP/AR, flujo de efectivo. · needs: T4.2–T4.6
-- [ ] **T4.8** Plantillas de documentos imprimibles (facturas, cheques, recibos) personalizables. · needs: T4.2, T4.4
+- [x] **T4.8** Plantillas de documentos imprimibles (facturas, cheques, recibos) personalizables. · needs: T4.2, T4.4
 
 ### FASE 5 — Inventario y almacenes (`inv`)
 - [ ] **T5.1** Almacenes, ubicaciones, tipos de movimiento, transferencias entre almacenes. · needs: Fase 2
