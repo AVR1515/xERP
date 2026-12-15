@@ -50,6 +50,10 @@ export const en = {
   'security.disableHelp': 'Enter your password and a current code to turn it off.',
   'security.cancel': 'Cancel',
 
+  'notifications.title': 'Notifications',
+  'notifications.markAll': 'Mark all as read',
+  'notifications.empty': 'You have no notifications.',
+
   'nav.overview': 'Overview',
   'nav.home': 'Home',
   'nav.finance': 'Finance',

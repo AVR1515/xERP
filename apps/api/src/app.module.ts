@@ -4,6 +4,7 @@ import { loadConfig } from './config';
 import { DbModule } from './db/db.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { LocaleModule } from './modules/locale/locale.module';
+import { PlatformModule } from './modules/platform/platform.module';
 import { OrgModule } from './modules/org/org.module';
 import { IamModule } from './modules/iam/iam.module';
 import { HealthController } from './health/health.controller';
@@ -21,6 +22,7 @@ import { HealthController } from './health/health.controller';
     IamModule,
     OrgModule,
     LocaleModule,
+    PlatformModule,
   ],
   controllers: [HealthController],
 })

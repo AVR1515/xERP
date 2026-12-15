@@ -15,6 +15,14 @@ export const PERMISSIONS = [
   { code: 'org.structure.manage', description: 'Manage legal entities, branches and departments' },
   { code: 'locale.rates.read', description: 'View exchange rates and convert amounts' },
   { code: 'locale.rates.manage', description: 'Maintain exchange rates' },
+  { code: 'platform.comments.read', description: 'Read comments on records' },
+  { code: 'platform.comments.write', description: 'Comment on records' },
+  { code: 'platform.comments.moderate', description: 'Delete other users\' comments' },
+  { code: 'platform.attachments.read', description: 'Download attachments' },
+  { code: 'platform.attachments.write', description: 'Upload and delete attachments' },
+  { code: 'platform.tags.read', description: 'View tags' },
+  { code: 'platform.tags.manage', description: 'Create, edit and delete tags' },
+  { code: 'platform.tags.apply', description: 'Apply and remove tags on records' },
   { code: 'audit.log.read', description: 'View the audit log' },
 ] as const;
 

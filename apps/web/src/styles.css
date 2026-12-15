@@ -103,3 +103,11 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .row { display: flex; gap: 8px; }
 .qr { border: 1px solid var(--border); border-radius: 6px; padding: 4px; background: #fff; align-self: flex-start; }
 .codes { background: #f4f5f7; border: 1px solid var(--border); border-radius: 6px; padding: 12px; font-family: ui-monospace, monospace; columns: 2; }
+
+.bell { position: relative; }
+.bell-count { background: var(--accent); color: #fff; border-radius: 9px; font-size: 11px; padding: 1px 6px; margin-left: 6px; }
+.bell-panel { position: absolute; right: 0; top: 36px; width: 320px; max-height: 360px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(15,23,42,.12); z-index: 20; }
+.bell-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.bell-item { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.bell-item.unread { background: #f3f6fb; }
+.bell-empty { padding: 16px 12px; }

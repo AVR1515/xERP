@@ -68,6 +68,16 @@ undeclared-route detector, refresh reuse detection.
 - Browser flows never put tokens in URLs: the callback redirects with a one-time exchange code redeemed through `POST /auth/sso/exchange`.
 - Tests: mock OIDC IdP, ldapjs directory, SAML IdP with a generated certificate and xml-crypto signatures.
 
+## T1.6 Common services (`modules/platform`)
+Generic, attachable to any record by `(entityType, entityId)`; every query is confined to the active company and every change is audited.
+- **Tags**: `/tags` (manage), `/records/:type/:id/tags[/:tagId]` (apply/remove). Names unique per company, case-insensitive.
+- **Comments**: threaded (`parentId`), edit by author only, delete by author or holder of `platform.comments.moderate`; soft delete.
+- **Attachments**: raw-body upload `POST /records/:type/:id/attachments?filename=…` (limit `MAX_UPLOAD_MB`, default 25), stored under `STORAGE_DIR`
+  with SHA-256 verified on every download, sanitised names, served as `attachment` with `nosniff` and a sandbox CSP. Delete is soft.
+- **Notifications**: in-app per user (`GET /notifications`, `POST /notifications/read`), plus optional e-mail through an outbox
+  (`SMTP_URL`, `MAIL_FROM`) with retry/backoff (5 attempts). Modules call `PlatformService.notify({...})`.
+- Record-level permission (can this user see invoice X?) is enforced by the owning module; these services check company and platform permissions only.
+
 ## Later tasks (details added when started)
-T1.6 common services, T1.7 numbering, T1.8 custom fields,
+T1.7 numbering, T1.8 custom fields,
 T1.9 approvals, T1.10 licensing, T1.11 UI shell, T1.12 admin UI.

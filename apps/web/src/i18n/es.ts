@@ -51,6 +51,10 @@ export const es: Record<Key, string> = {
   'security.disableHelp': 'Ingrese su contraseña y un código vigente para desactivarla.',
   'security.cancel': 'Cancelar',
 
+  'notifications.title': 'Notificaciones',
+  'notifications.markAll': 'Marcar todas como leídas',
+  'notifications.empty': 'No tiene notificaciones.',
+
   'nav.overview': 'General',
   'nav.home': 'Inicio',
   'nav.finance': 'Finanzas',
