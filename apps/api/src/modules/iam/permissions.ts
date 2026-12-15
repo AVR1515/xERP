@@ -55,6 +55,7 @@ export const PERMISSIONS = [
   { code: 'gl.recurring.read', description: 'View recurring journal templates' },
   { code: 'gl.recurring.manage', description: 'Maintain recurring journal templates and run them' },
   { code: 'gl.revaluation.run', description: 'Run foreign-currency revaluation' },
+  { code: 'gl.reports.read', description: 'Run ledger, trial balance, balance sheet and income statement reports with drill-down' },
   { code: 'md.catalog.read', description: 'View products, categories, units and barcodes' },
   { code: 'md.catalog.manage', description: 'Maintain the product catalog' },
   { code: 'md.data.import', description: 'Bulk-import master data from CSV/Excel (also needs the manage permission of the target data)' },

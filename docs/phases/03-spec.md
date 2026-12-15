@@ -47,3 +47,17 @@
 - **Recurrentes** (`gl_recurring_templates`, `/gl/recurring`): semanal/mensual/trimestral/anual con día ancla (31 → 28/29 en meses cortos), fecha fin, pausa, `autoPost` (publica) o borrador para revisión, `autoReverse` (reverso el primer día del mes siguiente). `run` pone al día las ocurrencias vencidas en orden; cada una es idempotente (`recurring` + `<plantilla>:<fecha>`); un fallo (p. ej. periodo cerrado) se guarda en `last_error`, no avanza `next_run` y se reintenta.
 - **Revaluación de moneda extranjera** (`POST /gl/revaluation`): cuentas marcadas `is_fx_revalue` se reexpresan por moneda al tipo de cierre (`valor extranjero × tasa − saldo base`); asiento `revaluation` contra la cuenta de ganancia/pérdida no realizada, con reverso automático al día siguiente (cada corrida parte del saldo a tipo histórico). Garantías: `dryRun`, idempotente por (`asOf`, libro), bloquea si existe una revaluación anterior sin revertir y falla explícitamente si falta algún tipo de cambio.
 - Permisos: `gl.journals.reverse`, `gl.recurring.read|manage`, `gl.revaluation.run`.
+
+## T3.6 — Libro mayor, balanza y estados financieros
+
+Todos los reportes leen **solo asientos contabilizados** (`posted`), en moneda base de la compañía, y admiten filtros por libro (`bookId`), fondo (`fundId`) y centro de costo (`costCenterId`). Permiso: `gl.reports.read`.
+
+| Endpoint | Descripción |
+|---|---|
+| `GET /gl/reports/trial-balance?from&to` | Balanza de comprobación: saldo inicial, débitos, créditos y saldo final por cuenta; `balanced` verifica que débitos = créditos. `includeZero` muestra cuentas sin movimiento. |
+| `GET /gl/reports/ledger?accountId&from&to` | Mayor de una cuenta con saldo inicial, saldo corrido, origen (`source`, `sourceRef`), moneda original e importe en moneda extranjera. Paginado (`limit`, `offset`, `truncated`). |
+| `GET /gl/reports/income-statement?from&to` | Estado de resultados jerárquico; comparativo opcional (`compareFrom`/`compareTo`). |
+| `GET /gl/reports/balance-sheet?asOf` | Balance general jerárquico. Incluye `unclosedEarnings` (resultado del ejercicio aún no cerrado) para que activos = pasivos + patrimonio. |
+| `GET /gl/reports/drilldown/:journalId` | Asiento con sus líneas y su origen: `manual` o el evento contable (con payload) que lo generó. |
+
+Reglas (`report-rules.ts`): saldo natural según el balance normal de la cuenta (las cuentas contra-activo salen en negativo), acumulación jerárquica hijo→padre, ramas sin importe omitidas salvo `includeZero`.
