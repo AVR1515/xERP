@@ -6,7 +6,9 @@ import { PlatformModule } from '../platform/platform.module';
 import { TaxModule } from '../tax/tax.module';
 import { WorkflowModule } from '../workflow/workflow.module';
 import { ApController } from './ap.controller';
+import { PaymentsController } from './payments.controller';
+import { PaymentsService } from './payments.service';
 import { ApService } from './ap.service';
 
-@Module({ imports: [GlModule, LocaleModule, MasterdataModule, PlatformModule, TaxModule, WorkflowModule], controllers: [ApController], providers: [ApService], exports: [ApService] })
+@Module({ imports: [GlModule, LocaleModule, MasterdataModule, PlatformModule, TaxModule, WorkflowModule], controllers: [ApController, PaymentsController], providers: [ApService, PaymentsService], exports: [ApService, PaymentsService] })
 export class ApModule {}
