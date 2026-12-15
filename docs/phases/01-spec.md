@@ -111,5 +111,10 @@ Generic, attachable to any record by `(entityType, entityId)`; every query is co
 - Caps enforced on create/enable user, external provisioning and create company; installing a licence smaller than current usage is refused. `GET /license/modules` feeds the UI.
 - `lic_clock` remembers the latest time seen; a clock more than a day behind marks the licence invalid.
 
-## Later tasks (details added when started)
-T1.11 UI shell, T1.12 admin UI.
+## T1.11 UI shell / T1.12 Admin UI (`apps/web/src`)
+- **Registering a module = one file**: `src/modules/<name>.module.tsx` default-exports `defineModule({ id, group, label, permission?, licenseModule?, shortcut?, component })`.
+  The shell auto-discovers it (`import.meta.glob`); nav hides pages the user lacks permission for, locks unlicensed modules, lists roadmap modules as "coming soon".
+- Shell: hash routing, command palette (Ctrl/Cmd+K), `g`+letter shortcuts and `?` help, light/dark/system theme, notification bell, company switcher.
+- Shared building blocks: `DataTable` (filter, natural sort, column chooser, pagination, CSV export with formula-injection protection) and form fields.
+- Admin pages: Users & roles (create, enable/disable, role assignment, reset password/2FA, permission editor), Organization (create company), Licence (status, install), Audit log (DataTable).
+- Tests cover registry rules, permission/licence filtering, shortcuts, sorting/filtering/pagination and CSV export.

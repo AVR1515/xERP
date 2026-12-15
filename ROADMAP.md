@@ -120,8 +120,8 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T1.8** Campos personalizados (definibles por entidad, tipos, validaciones, visibles en API/UI/reportes). · needs: T1.1
 - [x] **T1.9** Motor de aprobaciones y flujos v1 (reglas por monto/rol/entidad, delegación, escalamiento, historial). · needs: T1.1, T1.6
 - [x] **T1.10** Licenciamiento: licencias firmadas verificables offline (módulos, nº de usuarios, vencimiento, empresa) y guardas por módulo. · needs: T1.1
-- [ ] **T1.11** Shell de UI: navegación por módulos licenciados/permitidos, búsqueda global, tabla de datos avanzada (filtros, orden, columnas, exportar), formularios, temas claro/oscuro, atajos de teclado. · needs: T1.1 · **Done when:** un módulo nuevo se registra con ≤ 1 archivo de configuración.
-- [ ] **T1.12** Administración: gestión de usuarios/roles/empresas/licencia/auditoría desde la UI. · needs: T1.2–T1.11
+- [x] **T1.11** Shell de UI: navegación por módulos licenciados/permitidos, búsqueda global, tabla de datos avanzada (filtros, orden, columnas, exportar), formularios, temas claro/oscuro, atajos de teclado. · needs: T1.1 · **Done when:** un módulo nuevo se registra con ≤ 1 archivo de configuración.
+- [x] **T1.12** Administración: gestión de usuarios/roles/empresas/licencia/auditoría desde la UI. · needs: T1.2–T1.11
 
 ### FASE 2 — Datos maestros
 - [ ] **T2.1** Terceros unificados (cliente, proveedor, empleado, otro): datos legales, EIN/SSN/NIF PR (cifrados), contactos, direcciones, cuentas bancarias, clasificaciones. · needs: Fase 1

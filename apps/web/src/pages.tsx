@@ -1,6 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
 import { request, setLocale, useSession, type Company } from './api/session';
 import { LOCALES, useI18n } from './i18n';
+import { DataTable } from './shell/DataTable';
 
 function Empty({ text }: { text: string }) {
   return <div className="empty">{text}</div>;
@@ -15,6 +17,14 @@ export function Organization() {
   const branches = useQuery({ queryKey: ['branches', companyId], enabled, queryFn: () => request<{ id: string; code: string; name: string; status: string }[]>('GET', '/api/v1/org/branches') });
   const depts = useQuery({ queryKey: ['depts', companyId], enabled, queryFn: () => request<{ id: string; code: string; name: string; parent_id: string | null }[]>('GET', '/api/v1/org/departments') });
   const active = companies.data?.find((c) => c.id === companyId);
+  const qc = useQueryClient();
+  const { me } = useSession();
+  const [nc, setNc] = useState({ code: '', name: '' });
+  const [ncErr, setNcErr] = useState<string | null>(null);
+  const createCompany = async (e: FormEvent) => {
+    e.preventDefault(); setNcErr(null);
+    try { await request('POST', '/api/v1/org/companies', nc); setNc({ code: '', name: '' }); await qc.invalidateQueries({ queryKey: ['companies'] }); } catch (x) { setNcErr((x as Error).message); }
+  };
   const status = (s: string) => t(s === 'active' ? 'common.status.active' : 'common.status.inactive');
 
   return (
@@ -35,6 +45,14 @@ export function Organization() {
             ))}
           </tbody>
         </table>
+        {me?.permissions.includes('org.companies.create') && (
+          <form className="panel-body row" onSubmit={createCompany}>
+            <input placeholder={t('org.col.code')} aria-label={t('org.col.code')} value={nc.code} onChange={(e) => setNc({ ...nc, code: e.target.value })} required />
+            <input placeholder={t('org.col.name')} aria-label={t('org.col.name')} value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} required />
+            <button className="btn">{t('org.newCompany')}</button>
+            {ncErr && <span className="field-error" role="alert">{ncErr}</span>}
+          </form>
+        )}
       </section>
 
       <div className="grid-2">
@@ -91,20 +109,14 @@ export function AuditLog() {
       <div className="page-head"><div><div className="breadcrumb">{t('nav.administration')}</div><h1>{t('audit.title')}</h1></div></div>
       <section className="panel">
         <div className="panel-head"><h2>{t('audit.recent')}</h2><span className="muted">{t('audit.note')}</span></div>
-        <table className="table">
-          <thead><tr><th>{t('audit.col.when')}</th><th>{t('audit.col.user')}</th><th>{t('audit.col.action')}</th><th>{t('audit.col.record')}</th><th>{t('audit.col.detail')}</th></tr></thead>
-          <tbody>
-            {q.data?.items.map((i) => (
-              <tr key={i.id}>
-                <td className="mono nowrap">{dateTime(i.occurred_at)}</td>
-                <td>{i.actor_email ?? <span className="muted">{t('audit.system')}</span>}</td>
-                <td><span className="badge">{i.action.replace('_', ' ')}</span></td>
-                <td>{i.entity.replace('_', ' ')}</td>
-                <td className="muted">{summarize(i)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable rows={q.data?.items ?? []} rowKey={(i) => i.id} exportName="audit-log" pageSize={50}
+          columns={[
+            { id: 'when', header: t('audit.col.when'), value: (i) => i.occurred_at, format: (i) => dateTime(i.occurred_at) },
+            { id: 'user', header: t('audit.col.user'), value: (i) => i.actor_email, format: (i) => i.actor_email ?? t('audit.system') },
+            { id: 'action', header: t('audit.col.action'), value: (i) => i.action, format: (i) => i.action.replace('_', ' ') },
+            { id: 'record', header: t('audit.col.record'), value: (i) => i.entity, format: (i) => i.entity.replace('_', ' ') },
+            { id: 'detail', header: t('audit.col.detail'), value: (i) => summarize(i) },
+          ]} />
         {q.isError && <Empty text={t('audit.denied')} />}
       </section>
     </>
