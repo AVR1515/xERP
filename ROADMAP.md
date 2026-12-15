@@ -131,7 +131,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T2.5** Detección de duplicados y fusión de registros con trazabilidad. · needs: T2.1
 
 ### FASE 3 — Contabilidad general (`gl`)
-- [ ] **T3.1** Plan de cuentas (jerárquico, tipos, normalidad), múltiples libros (GAAP, fiscal), dimensiones configurables, centros de costo y **fondos** (restringidos/no restringidos). · needs: Fase 2
+- [x] **T3.1** Plan de cuentas (jerárquico, tipos, normalidad), múltiples libros (GAAP, fiscal), dimensiones configurables, centros de costo y **fondos** (restringidos/no restringidos). · needs: Fase 2
 - [ ] **T3.2** Calendario contable y periodos (abrir/cerrar/bloquear por módulo). · needs: T3.1
 - [ ] **T3.3** Asientos manuales: borrador→aprobación→posteo, validación débito=crédito, multimoneda, adjuntos. · needs: T3.1, T3.2, T1.9
 - [ ] **T3.4** **Motor de contabilización por eventos**: reglas configurables que convierten eventos de otros módulos en asientos; reproducible e idempotente. · needs: T3.3 · **Done when:** un evento de prueba genera su asiento correcto y reintentarlo no duplica.
