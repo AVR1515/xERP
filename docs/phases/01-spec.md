@@ -92,5 +92,15 @@ Generic, attachable to any record by `(entityType, entityId)`; every query is co
   Values live in `cf_values` (jsonb), each write is audited with before/after.
 - Modules read them with `CustomFieldsService.get/getMany` for API payloads, lists, exports and reports. The generic UI form arrives with T1.11.
 
+## T1.9 Approval workflows (`/approvals`)
+- **Policies** per company and record type: amount range (`minAmount`/`maxAmount`, exact decimals), priority (lowest wins), 1–10 ordered steps.
+  Approver = a user or a role (holders in the company or instance-wide); optional escalation (`escalateAfterHours` → `escalateToUser`).
+- **Requests**: `POST /approvals/requests` picks the first matching policy and snapshots its steps (later policy edits do not affect running requests).
+  One open request per record. Approve/reject act on the current step; rejection needs a comment and ends the request; resubmission is allowed.
+- **Controls**: the requester can never decide their own request; only eligible approvers (named user, role holder, escalation target after escalation,
+  or an active delegate of one of them) can act; every action lands in `wf_history` and in the audit log.
+- **Delegation**: a user delegates to another for a date range and can revoke it. **Escalation**: `escalateOverdue()` runs every 5 minutes, once per step.
+- **Integration**: `ApprovalsService.onDecision(fn)` lets the owning module react to approved/rejected/cancelled; approvers and requesters get in-app + e-mail notifications.
+
 ## Later tasks (details added when started)
-T1.9 approvals, T1.10 licensing, T1.11 UI shell, T1.12 admin UI.
+T1.10 licensing, T1.11 UI shell, T1.12 admin UI.
