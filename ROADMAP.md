@@ -140,7 +140,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T3.7** Cierres mensual/anual (cierre de resultados, saldos iniciales). · needs: T3.5, T3.6 · **Done when:** un año de datos semilla cierra y el balance cuadra.
 
 ### FASE 4 — Cuentas por pagar, por cobrar, bancos e impuestos
-- [ ] **T4.1** Motor de impuestos: jurisdicciones, tasas, exenciones; **sales & use tax por estado/condado** e **IVU de Puerto Rico**; interfaz para proveedor externo opcional (Avalara-like). · needs: Fase 3
+- [x] **T4.1** Motor de impuestos: jurisdicciones, tasas, exenciones; **sales & use tax por estado/condado** e **IVU de Puerto Rico**; interfaz para proveedor externo opcional (Avalara-like). · needs: Fase 3
 - [ ] **T4.2** AP: facturas de proveedor, notas de débito/crédito, anticipos, retenciones, aprobaciones. · needs: T4.1, T3.4
 - [ ] **T4.3** Pagos a proveedores: lotes, ACH (NACHA), cheques, positive pay, formularios 1099 (EE. UU.) y 480.6A/B (PR). · needs: T4.2
 - [ ] **T4.4** AR: facturas de cliente, notas de crédito, recibos de cobro, aplicación de pagos, anticipos, estados de cuenta. · needs: T4.1, T3.4
