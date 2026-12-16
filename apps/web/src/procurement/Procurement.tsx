@@ -7,6 +7,7 @@ import { FormActions, SelectField, TextField } from '../shell/forms';
 import type { Column } from '../shell/table';
 import { Modal, d10, money, qty } from './common';
 import { Matching } from './Matching';
+import { Vendors } from './Vendors';
 import { Receiving } from './Receiving';
 import { Agreements, Orders, Rfqs } from './Sourcing';
 
@@ -18,8 +19,8 @@ const STATUSES = ['draft', 'pending_approval', 'approved', 'rejected', 'cancelle
 
 export function Procurement() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'requisitions' | 'rfqs' | 'orders' | 'receipts' | 'matching' | 'agreements'>('requisitions');
-  const tabs = [['requisitions', 'proc.tab.requisitions'], ['rfqs', 'proc.tab.rfqs'], ['orders', 'proc.tab.orders'], ['receipts', 'proc.tab.receipts'], ['matching', 'proc.tab.matching'], ['agreements', 'proc.tab.agreements']] as const;
+  const [tab, setTab] = useState<'requisitions' | 'rfqs' | 'orders' | 'receipts' | 'matching' | 'vendors' | 'agreements'>('requisitions');
+  const tabs = [['requisitions', 'proc.tab.requisitions'], ['rfqs', 'proc.tab.rfqs'], ['orders', 'proc.tab.orders'], ['receipts', 'proc.tab.receipts'], ['matching', 'proc.tab.matching'], ['vendors', 'proc.tab.vendors'], ['agreements', 'proc.tab.agreements']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.proc')}</h1></div></div>
@@ -29,6 +30,7 @@ export function Procurement() {
       {tab === 'orders' && <Orders />}
       {tab === 'receipts' && <Receiving />}
       {tab === 'matching' && <Matching />}
+      {tab === 'vendors' && <Vendors />}
       {tab === 'agreements' && <Agreements />}
     </>
   );

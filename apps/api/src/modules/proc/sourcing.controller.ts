@@ -7,6 +7,8 @@ import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { AgreementsService } from './agreements.service';
 import { PurchaseOrdersService } from './orders.service';
 import { MatchingService } from './matching.service';
+import { PortalService } from './portal.service';
+import { VendorsService } from './vendors.service';
 import { ReceivingService } from './receiving.service';
 import { RfqService } from './rfq.service';
 
@@ -105,4 +107,38 @@ export class MatchingController {
   @CompanyScoped() @RequirePermission('proc.matching.manage') @Delete('invoices/:id') clear(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.clear(r.companyId!, r.user!, id); }
   @CompanyScoped() @RequirePermission('proc.matching.override') @Post('invoices/:id/override') override(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.override(r.companyId!, r.user!, id, parse(z.object({ reason: z.string().trim().min(3).max(300) }), b).reason); }
   @CompanyScoped() @RequirePermission('proc.matching.manage') @Post('post-variances') postVariances(@Req() r: AuthedRequest) { return this.s.postPendingVariances(r.companyId!); }
+}
+
+const rating = z.object({ quality: z.number().int().min(1).max(5), delivery: z.number().int().min(1).max(5), price: z.number().int().min(1).max(5), service: z.number().int().min(1).max(5), comment: z.string().trim().max(500).nullable().optional(), ratedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
+const period = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
+
+@ApiTags('procurement')
+@ApiBearerAuth()
+@Controller('proc/vendors')
+export class VendorsController {
+  constructor(private readonly s: VendorsService) {}
+  @CompanyScoped() @RequirePermission('proc.vendors.read') @Get('scorecards') ranking(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(period, q); return this.s.ranking(r.companyId!, p.from, p.to); }
+  @CompanyScoped() @RequirePermission('proc.vendors.read') @Get(':id/scorecard') scorecard(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() q: unknown) { const p = parse(period, q); return this.s.scorecard(r.companyId!, id, p.from, p.to); }
+  @CompanyScoped() @RequirePermission('proc.vendors.read') @Get(':id/ratings') ratings(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.ratings(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('proc.vendors.rate') @Post(':id/ratings') rate(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.rate(r.companyId!, r.user!, id, parse(rating, b)); }
+}
+
+const portalQuote = z.object({ quoteDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), leadTimeDays: z.number().int().min(0).max(3650).nullable().optional(), notes: z.string().max(1000).nullable().optional(), lines: z.array(z.object({ rfqLineId: uuid, unitPrice: z.string().regex(/^\d{1,16}(\.\d{1,6})?$/), leadTimeDays: z.number().int().min(0).max(3650).nullable().optional() })).min(1).max(500) });
+
+@ApiTags('procurement')
+@ApiBearerAuth()
+@Controller('proc/portal')
+export class PortalController {
+  constructor(private readonly s: PortalService) {}
+  @CompanyScoped() @RequirePermission('proc.portal.manage') @Get('users') users(@Req() r: AuthedRequest) { return this.s.listUsers(r.companyId!); }
+  @CompanyScoped() @RequirePermission('proc.portal.manage') @Post('users') link(@Req() r: AuthedRequest, @Body() b: unknown) { const p = parse(z.object({ userId: uuid, vendorId: uuid }), b); return this.s.link(r.companyId!, r.user!, p.userId, p.vendorId); }
+  @CompanyScoped() @RequirePermission('proc.portal.manage') @Delete('users/:userId') unlink(@Req() r: AuthedRequest, @Param('userId', ParseUUIDPipe) id: string) { return this.s.unlink(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('proc.portal.use') @Get('me') me(@Req() r: AuthedRequest) { return this.s.me(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('proc.portal.use') @Get('rfqs') rfqs(@Req() r: AuthedRequest) { return this.s.rfqList(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('proc.portal.use') @Get('rfqs/:id') rfq(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.rfqGet(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('proc.portal.use') @Post('rfqs/:id/quote') quote(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.submitQuote(r.companyId!, r.user!, id, parse(portalQuote, b)); }
+  @CompanyScoped() @RequirePermission('proc.portal.use') @Get('orders') orders(@Req() r: AuthedRequest) { return this.s.orderList(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('proc.portal.use') @Get('orders/:id') order(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.orderGet(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('proc.portal.use') @Post('orders/:id/acknowledge') ack(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.acknowledge(r.companyId!, r.user!, id, parse(z.object({ status: z.enum(['accepted', 'rejected']), promisedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), note: z.string().trim().max(500).nullable().optional() }), b)); }
+  @CompanyScoped() @RequirePermission('proc.portal.use') @Get('invoices') invoices(@Req() r: AuthedRequest) { return this.s.invoices(r.companyId!, r.user!); }
 }

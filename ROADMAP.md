@@ -161,7 +161,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T6.2** RFQ y cotizaciones, comparativo, órdenes de compra, contratos marco, órdenes abiertas. · needs: T6.1
 - [x] **T6.3** Recepciones, devoluciones a proveedor, recepciones parciales. · needs: T6.2
 - [x] **T6.4** Cotejo 3-way (orden–recepción–factura) con tolerancias y excepciones. · needs: T6.3, T4.2
-- [ ] **T6.5** Evaluación y portal básico de proveedores. · needs: T6.2
+- [x] **T6.5** Evaluación y portal básico de proveedores. · needs: T6.2
 
 ### FASE 7 — Ventas y distribución (`sales`)
 - [ ] **T7.1** Cotizaciones, pedidos, disponibilidad prometida, reglas de precio y descuento, comisiones. · needs: Fases 4, 5
