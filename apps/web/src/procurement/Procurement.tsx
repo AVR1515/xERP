@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { request, useSession } from '../api/session';
 import { useI18n } from '../i18n';
 import { DataTable } from '../shell/DataTable';
@@ -132,17 +132,17 @@ function FormDialog({ edit, onClose, onDone }: { edit?: ReqDetail; onClose: () =
         <TextField label={t('proc.requiredDate')} type="date" value={f.requiredDate} onChange={(v) => setF({ ...f, requiredDate: v })} />
         <TextField label={t('proc.justification')} value={f.justification} onChange={(v) => setF({ ...f, justification: v })} />
       </div>
-      <table className="table" style={{ width: '100%' }}>
-        <thead><tr><th>{t('inv.col.product')}</th><th>{t('proc.description')}</th><th>{t('inv.col.qty')}</th><th>{t('proc.estPrice')}</th><th /></tr></thead>
-        <tbody>{lines.map((l, i) => (
-          <tr key={i}>
-            <td><SelectField label="" value={l.productId} onChange={(v) => set(i, { productId: v })} options={[{ value: '', label: '—' }, ...buyable.map((p) => ({ value: p.id, label: `${p.sku} · ${p.name}` }))]} /></td>
-            <td><TextField label="" value={l.description} onChange={(v) => set(i, { description: v })} /></td>
-            <td><TextField label="" value={l.qty} onChange={(v) => set(i, { qty: v })} /></td>
-            <td><TextField label="" value={l.price} onChange={(v) => set(i, { price: v })} /></td>
-            <td>{lines.length > 1 && <button className="btn-link" onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="remove">✕</button>}</td>
-          </tr>))}</tbody>
-      </table>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 28px', gap: 8, alignItems: 'end', marginTop: 12 }}>
+        {[t('inv.col.product'), t('proc.description'), t('inv.col.qty'), t('proc.estPrice'), ''].map((h, i) => <span key={i} className="muted">{h}</span>)}
+        {lines.map((l, i) => (
+          <Fragment key={i}>
+            <SelectField label="" value={l.productId} onChange={(v) => set(i, { productId: v })} options={[{ value: '', label: '—' }, ...buyable.map((p) => ({ value: p.id, label: `${p.sku} · ${p.name}` }))]} />
+            <TextField label="" value={l.description} onChange={(v) => set(i, { description: v })} />
+            <TextField label="" value={l.qty} onChange={(v) => set(i, { qty: v })} />
+            <TextField label="" value={l.price} onChange={(v) => set(i, { price: v })} />
+            {lines.length > 1 ? <button className="btn-link" onClick={() => setLines(lines.filter((_, k) => k !== i))} aria-label="remove">✕</button> : <span />}
+          </Fragment>))}
+      </div>
       <FormActions>
         <button className="btn" onClick={() => setLines([...lines, { productId: '', description: '', qty: '1', price: '' }])}>{t('proc.addLine')}</button>
         <span className="muted" style={{ marginLeft: 'auto' }}>{t('proc.estTotal')}: {money(total)}</span>
