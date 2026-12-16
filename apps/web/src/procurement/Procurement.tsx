@@ -5,30 +5,29 @@ import { useI18n } from '../i18n';
 import { DataTable } from '../shell/DataTable';
 import { FormActions, SelectField, TextField } from '../shell/forms';
 import type { Column } from '../shell/table';
+import { Modal, d10, money, qty } from './common';
+import { Agreements, Orders, Rfqs } from './Sourcing';
 
 interface Req { id: string; number: string; status: string; requester_email: string | null; department_name: string | null; request_date: string; required_date: string | null; currency: string; justification: string | null; total: string; line_count?: number; version: number; approval_id: string | null }
 interface ReqLine { id: string; line_no: number; sku: string | null; description: string; qty: string; uom: string | null; est_unit_price: string; est_amount: string; vendor_name: string | null; product_id: string | null }
 interface ReqDetail extends Req { lines: ReqLine[] }
 interface Product { id: string; sku: string; name: string; type: string; is_purchasable?: boolean }
-const d10 = (v: string | null) => (v ? v.slice(0, 10) : '—');
-const money = (v: string | number) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const qty = (v: string | number) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 6 });
 const STATUSES = ['draft', 'pending_approval', 'approved', 'rejected', 'cancelled', 'ordered'];
 
 export function Procurement() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'requisitions'>('requisitions');
+  const [tab, setTab] = useState<'requisitions' | 'rfqs' | 'orders' | 'agreements'>('requisitions');
+  const tabs = [['requisitions', 'proc.tab.requisitions'], ['rfqs', 'proc.tab.rfqs'], ['orders', 'proc.tab.orders'], ['agreements', 'proc.tab.agreements']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.proc')}</h1></div></div>
-      <div className="tabs"><button className={`tab${tab === 'requisitions' ? ' active' : ''}`} onClick={() => setTab('requisitions')}>{t('proc.tab.requisitions')}</button></div>
-      <Requisitions />
+      <div className="tabs">{tabs.map(([id, k]) => <button key={id} className={`tab${tab === id ? ' active' : ''}`} onClick={() => setTab(id)}>{t(k)}</button>)}</div>
+      {tab === 'requisitions' && <Requisitions />}
+      {tab === 'rfqs' && <Rfqs />}
+      {tab === 'orders' && <Orders />}
+      {tab === 'agreements' && <Agreements />}
     </>
   );
-}
-
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  return <div className="modal-backdrop" role="dialog" aria-label={title}><div className="modal" style={wide ? { width: 'min(960px, 96vw)', maxWidth: 'none' } : undefined}><div className="panel-head"><h2>{title}</h2><button className="btn-link" onClick={onClose} aria-label="close">✕</button></div><div style={{ padding: 16 }}>{children}</div></div></div>;
 }
 
 function Requisitions() {
@@ -82,7 +81,7 @@ function ViewDialog({ id, onClose, onEdit, onChanged }: { id: string; onClose: (
     { id: 'item', header: t('inv.col.product'), value: (l) => l.description, render: (l) => <>{l.sku && <span className="muted">{l.sku} · </span>}{l.description}</> },
     { id: 'qty', header: t('inv.col.qty'), value: (l) => Number(l.qty), format: (l) => `${qty(l.qty)} ${l.uom ?? ''}`, align: 'right' },
     { id: 'price', header: t('proc.estPrice'), value: (l) => Number(l.est_unit_price), format: (l) => money(l.est_unit_price), align: 'right' },
-    { id: 'vendor', header: t('proc.vendor'), value: (l) => l.vendor_name ?? '' },
+    { id: 'vendor', header: t('proc.suggestedVendor'), value: (l) => l.vendor_name ?? '' },
     { id: 'amt', header: t('gl.col.amount'), value: (l) => Number(l.est_amount), format: (l) => money(l.est_amount), align: 'right' },
   ];
   return (

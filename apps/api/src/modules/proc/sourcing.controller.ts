@@ -1,0 +1,72 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
+import { parse } from '../../common/validate';
+import type { AuthedRequest } from '../iam/auth.guard';
+import { CompanyScoped, RequirePermission } from '../iam/permissions';
+import { AgreementsService } from './agreements.service';
+import { PurchaseOrdersService } from './orders.service';
+import { RfqService } from './rfq.service';
+
+const uuid = z.string().uuid();
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const qty = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/, 'a positive decimal string').refine((v) => Number(v) > 0, 'must be greater than zero');
+const price = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/, 'a non-negative decimal string');
+const money = z.string().regex(/^\d{1,16}(\.\d{1,2})?$/, 'a decimal amount with at most 2 decimals').refine((v) => Number(v) > 0, 'must be greater than zero');
+const note = z.string().max(2000).nullable().optional();
+const version = z.number().int();
+
+const rfqLine = z.object({ productId: uuid.nullable().optional(), description: z.string().trim().max(300).optional(), qty, uomId: uuid.nullable().optional(), neededBy: date.nullable().optional(), requisitionLineId: uuid.nullable().optional() });
+const rfqBody = { title: z.string().trim().min(1).max(200), requisitionId: uuid.nullable().optional(), dueDate: date.nullable().optional(), notes: note, vendorIds: z.array(uuid).min(1).max(50), lines: z.array(rfqLine).min(1).max(500).optional() };
+const quoteBody = z.object({ vendorId: uuid, quoteDate: date.optional(), validUntil: date.nullable().optional(), leadTimeDays: z.number().int().min(0).max(3650).nullable().optional(), paymentTermsId: uuid.nullable().optional(), notes: note, lines: z.array(z.object({ rfqLineId: uuid, unitPrice: price, leadTimeDays: z.number().int().min(0).max(3650).nullable().optional() })).min(1).max(500) });
+
+@ApiTags('procurement')
+@ApiBearerAuth()
+@Controller('proc/rfqs')
+export class RfqController {
+  constructor(private readonly s: RfqService) {}
+  @CompanyScoped() @RequirePermission('proc.rfqs.read') @Get() list(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.list(r.companyId!, parse(z.object({ status: z.string().optional() }), q).status); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.read') @Get(':id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.read') @Get(':id/comparison') comparison(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.comparison(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.manage') @Post() create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(z.object(rfqBody), b)); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.manage') @Patch(':id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(z.object({ title: rfqBody.title.optional(), dueDate: rfqBody.dueDate, notes: note, vendorIds: rfqBody.vendorIds.optional(), lines: rfqBody.lines, version }), b)); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.manage') @Post(':id/send') send(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.send(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.manage') @Post(':id/quotes') quote(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.quote(r.companyId!, r.user!, id, parse(quoteBody, b)); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.award') @Post(':id/award') award(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.award(r.companyId!, r.user!, id, parse(z.object({ awards: z.array(z.object({ rfqLineId: uuid, quoteId: uuid })).min(1).max(500) }), b).awards); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.manage') @Post(':id/close') close(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.close(r.companyId!, r.user!, id, false); }
+  @CompanyScoped() @RequirePermission('proc.rfqs.manage') @Post(':id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.close(r.companyId!, r.user!, id, true); }
+}
+
+const poLine = z.object({ productId: uuid.nullable().optional(), description: z.string().trim().max(300).optional(), qty, uomId: uuid.nullable().optional(), unitPrice: price.optional(), warehouseId: uuid.nullable().optional(), accountId: uuid.nullable().optional(), neededBy: date.nullable().optional(), requisitionLineId: uuid.nullable().optional() });
+const poHeader = { orderDate: date.optional(), expectedDate: date.nullable().optional(), warehouseId: uuid.nullable().optional(), paymentTermsId: uuid.nullable().optional(), notes: note };
+
+@ApiTags('procurement')
+@ApiBearerAuth()
+@Controller('proc/purchase-orders')
+export class PurchaseOrdersController {
+  constructor(private readonly s: PurchaseOrdersService) {}
+  @CompanyScoped() @RequirePermission('proc.orders.read') @Get() list(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.list(r.companyId!, parse(z.object({ status: z.string().optional(), vendorId: uuid.optional(), q: z.string().max(100).optional() }), q)); }
+  @CompanyScoped() @RequirePermission('proc.orders.read') @Get('open') open(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.open(r.companyId!, parse(z.object({ vendorId: uuid.optional() }), q).vendorId); }
+  @CompanyScoped() @RequirePermission('proc.orders.read') @Get(':id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('proc.orders.manage') @Post() create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(z.object({ vendorId: uuid, agreementId: uuid.nullable().optional(), ...poHeader, lines: z.array(poLine).min(1).max(500) }), b)); }
+  @CompanyScoped() @RequirePermission('proc.orders.manage') @Patch(':id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(z.object({ ...poHeader, lines: z.array(poLine).min(1).max(500).optional(), version }), b)); }
+  @CompanyScoped() @RequirePermission('proc.orders.manage') @Post(':id/submit') submit(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.submit(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('proc.orders.manage') @Post(':id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.cancel(r.companyId!, r.user!, id, parse(z.object({ reason: z.string().max(300).optional() }), b ?? {}).reason); }
+  @CompanyScoped() @RequirePermission('proc.orders.manage') @Post(':id/close') close(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.close(r.companyId!, r.user!, id); }
+}
+
+const agrLine = z.object({ productId: uuid, unitPrice: price, maxQty: qty.nullable().optional() });
+const agrHeader = { startDate: date, endDate: date, totalLimit: money.nullable().optional(), paymentTermsId: uuid.nullable().optional(), notes: note };
+
+@ApiTags('procurement')
+@ApiBearerAuth()
+@Controller('proc/agreements')
+export class AgreementsController {
+  constructor(private readonly s: AgreementsService) {}
+  @CompanyScoped() @RequirePermission('proc.agreements.read') @Get() list(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.list(r.companyId!, parse(z.object({ status: z.string().optional(), vendorId: uuid.optional() }), q)); }
+  @CompanyScoped() @RequirePermission('proc.agreements.read') @Get(':id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('proc.agreements.manage') @Post() create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(z.object({ vendorId: uuid, ...agrHeader, lines: z.array(agrLine).min(1).max(500) }), b)); }
+  @CompanyScoped() @RequirePermission('proc.agreements.manage') @Patch(':id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(z.object({ startDate: date.optional(), endDate: date.optional(), totalLimit: agrHeader.totalLimit, paymentTermsId: agrHeader.paymentTermsId, notes: note, lines: z.array(agrLine).min(1).max(500).optional(), version }), b)); }
+  @CompanyScoped() @RequirePermission('proc.agreements.manage') @Post(':id/activate') activate(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.setStatus(r.companyId!, r.user!, id, 'active'); }
+  @CompanyScoped() @RequirePermission('proc.agreements.manage') @Post(':id/close') close(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.setStatus(r.companyId!, r.user!, id, 'closed'); }
+}
