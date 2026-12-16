@@ -256,8 +256,13 @@ export class InvService {
   }
 
   async postMove(companyId: string, user: AuthUser, i: MoveIn) {
-    await this.ensureTypes(companyId, this.pool);
-    const t = (await this.q('SELECT direction, status FROM inv_movement_types WHERE company_id = $1 AND code = $2', [companyId, i.movementType.toUpperCase()]))[0];
+    return this.tx((c) => this.postMoveIn(c, companyId, user, i));
+  }
+
+  /** Same as postMove but inside the caller's transaction, so other documents (e.g. a purchase receipt) commit atomically with the stock. */
+  async postMoveIn(c: PoolClient, companyId: string, user: AuthUser, i: MoveIn) {
+    await this.ensureTypes(companyId, c);
+    const t = (await c.query('SELECT direction, status FROM inv_movement_types WHERE company_id = $1 AND code = $2', [companyId, i.movementType.toUpperCase()])).rows[0];
     if (!t) throw new NotFoundException('Movement type not found');
     if (t.status !== 'active') throw new BadRequestException('The movement type is inactive');
     const cache = new Map<string, { base: string; type: string }>();
@@ -268,11 +273,9 @@ export class InvService {
       if ('error' in s) throw new BadRequestException(s.error);
       rows.push({ ...b, qty: s.qty });
     }
-    return this.tx(async (c) => {
-      const ids = await this.applyMoves(c, companyId, user, i.movementType.toUpperCase(), i.date, i.memo ?? null, { type: i.sourceType, id: i.sourceId }, rows, false);
-      await this.audit.record({ entity: 'inv_move', entityId: ids[0]!, action: 'post', after: { type: i.movementType, date: i.date, lines: rows.length }, companyId }, c);
-      return { moveIds: ids, lines: rows };
-    });
+    const ids = await this.applyMoves(c, companyId, user, i.movementType.toUpperCase(), i.date, i.memo ?? null, { type: i.sourceType, id: i.sourceId }, rows, false);
+    await this.audit.record({ entity: 'inv_move', entityId: ids[0]!, action: 'post', after: { type: i.movementType, date: i.date, lines: rows.length }, companyId }, c);
+    return { moveIds: ids, lines: rows };
   }
 
   listMoves(companyId: string, f: { productId?: string; locationId?: string; warehouseId?: string; from?: string; to?: string; limit?: number }) {

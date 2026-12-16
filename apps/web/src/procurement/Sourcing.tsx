@@ -6,6 +6,7 @@ import { DataTable } from '../shell/DataTable';
 import { FormActions, SelectField, TextField } from '../shell/forms';
 import type { Column } from '../shell/table';
 import { Modal, d10, money, qty, useProducts, useVendors } from './common';
+import { ReceiveDialog } from './Receiving';
 
 const useList = <T,>(key: string, path: string) => {
   const { companyId } = useSession();
@@ -278,7 +279,7 @@ function OrderView({ id, onClose, onChanged }: { id: string; onClose: () => void
   const { companyId } = useSession();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['proc-po-one', companyId, id], enabled: !!companyId, queryFn: () => request<PoDetail>('GET', `/api/v1/proc/purchase-orders/${id}`) });
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null); const [receiving, setReceiving] = useState(false);
   const act = async (path: string) => { setErr(null); try { await request('POST', `/api/v1/proc/purchase-orders/${id}/${path}`, {}); await qc.invalidateQueries({ queryKey: ['proc-po-one'] }); onChanged(); } catch (e) { setErr((e as Error).message); } };
   const o = q.data;
   const cols: Column<PoLine>[] = [
@@ -304,9 +305,11 @@ function OrderView({ id, onClose, onChanged }: { id: string; onClose: () => void
           <DataTable rows={o.lines} columns={cols} rowKey={(l) => l.id} exportName={o.number} pageSize={50} empty="" />
           <FormActions>
             {['draft', 'rejected'].includes(o.status) && <button className="btn btn-primary" onClick={() => void act('submit')}>{t('proc.submit')}</button>}
+            {['approved', 'partially_received'].includes(o.status) && <button className="btn btn-primary" onClick={() => setReceiving(true)}>{t('proc.receiveGoods')}</button>}
             {['approved', 'partially_received', 'received'].includes(o.status) && <button className="btn" onClick={() => void act('close')}>{t('proc.closeOrder')}</button>}
             {['draft', 'rejected', 'pending_approval', 'approved'].includes(o.status) && <button className="btn" onClick={() => void act('cancel')}>{t('proc.cancel')}</button>}
           </FormActions>
+          {receiving && <ReceiveDialog poId={id} onClose={() => setReceiving(false)} onDone={() => { setReceiving(false); void qc.invalidateQueries({ queryKey: ['proc-po-one'] }); onChanged(); }} />}
         </>
       )}
     </Modal>

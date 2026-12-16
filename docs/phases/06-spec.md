@@ -20,3 +20,14 @@
 - **Órdenes abiertas** (`GET /proc/purchase-orders/open`): líneas de órdenes aprobadas/parcialmente recibidas con cantidad y valor pendientes.
 - Limitaciones: los impuestos se calculan en la factura (T6.4/AP), no en la orden; sin multimoneda (moneda base de la empresa).
 - Permisos: `proc.rfqs.read/manage/award`, `proc.orders.read/manage`, `proc.agreements.read/manage`. El que envía una orden a aprobación no puede aprobarla (separación de funciones del motor de aprobaciones).
+
+## T6.3 — Recepciones, devoluciones a proveedor y recepciones parciales
+
+- **Modelo** (migración 0037): `proc_receipts/_lines` (inmutables) y `proc_returns/_lines`. Numeración `GR-{YYYY}-{N:6}` y `VR-{YYYY}-{N:5}` (sin garantía de ausencia de huecos).
+- **Recepción** (`POST /proc/receipts`, permiso `proc.receipts.post`): sobre una orden `approved` o `partially_received`; por línea cantidad (≤ pendiente; no se permite sobre-recepción), ubicación (por defecto la ubicación `MAIN` del almacén de la línea/orden), lote/vencimiento y series. Las líneas de bienes generan un movimiento `RECEIPT` de inventario **al precio de la orden** (convertido a la unidad base) dentro de la **misma transacción**; las líneas de servicio/sin producto solo avanzan la cantidad recibida. Una recepción fallida no deja nada (stock, número usado salvo hueco, cantidades).
+- **Estado de la orden**: tras cada recepción o devolución se recalcula `approved → partially_received → received` (`receiptStatus`); las cerradas/canceladas no cambian. La cantidad devuelta vuelve a quedar pendiente y puede recibirse de nuevo.
+- **Contabilidad**: la recepción alimenta la valuación y, vía T5.5, el asiento Dr Inventario / Cr **Recibido no facturado (GRNI)**; la conciliación inventario–mayor se mantiene en 0.00.
+- **Devolución a proveedor** (`POST /proc/returns`): por línea de recepción, cantidad ≤ recibida − ya devuelta, motivo obligatorio, lote heredado de la recepción y series explícitas para productos con serie. Genera un movimiento `VENDOR_RETURN` (nuevo tipo de sistema, salida) valorado al costo vigente; su asiento es **Dr GRNI / Cr Inventario** (no costo de ventas). Falla con 409 si ya no hay existencia.
+- Consultas: `GET /proc/receipts[?poId&vendorId]`, `/proc/receipts/:id`, `/proc/returns[?poId]`, `/proc/returns/:id`. UI: pestaña "Recepciones" y botón "Recibir mercancía" en la orden.
+- Limitaciones: sin tolerancia de sobre-recepción (las tolerancias llegan con el cotejo 3-way, T6.4); una devolución se valora al costo vigente, que puede diferir del precio de la recepción original.
+- Permisos: `proc.receipts.read`, `proc.receipts.post`.

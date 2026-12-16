@@ -6,6 +6,7 @@ import { DataTable } from '../shell/DataTable';
 import { FormActions, SelectField, TextField } from '../shell/forms';
 import type { Column } from '../shell/table';
 import { Modal, d10, money, qty } from './common';
+import { Receiving } from './Receiving';
 import { Agreements, Orders, Rfqs } from './Sourcing';
 
 interface Req { id: string; number: string; status: string; requester_email: string | null; department_name: string | null; request_date: string; required_date: string | null; currency: string; justification: string | null; total: string; line_count?: number; version: number; approval_id: string | null }
@@ -16,8 +17,8 @@ const STATUSES = ['draft', 'pending_approval', 'approved', 'rejected', 'cancelle
 
 export function Procurement() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'requisitions' | 'rfqs' | 'orders' | 'agreements'>('requisitions');
-  const tabs = [['requisitions', 'proc.tab.requisitions'], ['rfqs', 'proc.tab.rfqs'], ['orders', 'proc.tab.orders'], ['agreements', 'proc.tab.agreements']] as const;
+  const [tab, setTab] = useState<'requisitions' | 'rfqs' | 'orders' | 'receipts' | 'agreements'>('requisitions');
+  const tabs = [['requisitions', 'proc.tab.requisitions'], ['rfqs', 'proc.tab.rfqs'], ['orders', 'proc.tab.orders'], ['receipts', 'proc.tab.receipts'], ['agreements', 'proc.tab.agreements']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.proc')}</h1></div></div>
@@ -25,6 +26,7 @@ export function Procurement() {
       {tab === 'requisitions' && <Requisitions />}
       {tab === 'rfqs' && <Rfqs />}
       {tab === 'orders' && <Orders />}
+      {tab === 'receipts' && <Receiving />}
       {tab === 'agreements' && <Agreements />}
     </>
   );

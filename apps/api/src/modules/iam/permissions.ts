@@ -98,6 +98,8 @@ export const PERMISSIONS = [
   { code: 'proc.orders.manage', description: 'Create, edit, submit, cancel and close purchase orders' },
   { code: 'proc.agreements.read', description: 'View blanket purchase agreements' },
   { code: 'proc.agreements.manage', description: 'Create, activate and close blanket purchase agreements' },
+  { code: 'proc.receipts.read', description: 'View goods receipts and returns to vendor' },
+  { code: 'proc.receipts.post', description: 'Receive goods against purchase orders and return them to vendors' },
   { code: 'inv.transfers.read', description: 'View inter-warehouse transfers' },
   { code: 'inv.transfers.manage', description: 'Create, ship, receive and cancel inter-warehouse transfers' },
   { code: 'ar.applications.manage', description: 'Apply and unapply receipts and credit notes' },

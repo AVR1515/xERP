@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 
 export interface GlAccounts { inventory: string; cogs: string; grni: string; adjustment: string; ppv: string; revaluation: string }
-export interface CostEntry { kind: string; value: string; variance: string; isStandard: boolean }
+export interface CostEntry { kind: string; value: string; variance: string; isStandard: boolean; returnToVendor?: boolean }
 export interface JournalLine { accountId: string; debit?: string; credit?: string; description?: string }
 
 const abs = (v: string) => new Decimal(v).abs();
@@ -21,7 +21,7 @@ export function entryLines(e: CostEntry, a: GlAccounts, memo: string): JournalLi
       dr(a.inventory, v); if (x.gt(0)) dr(a.ppv, x); else cr(a.ppv, x.abs()); cr(a.grni, v.plus(x));
       break;
     case 'issue':
-      dr(a.cogs, v.abs()); cr(a.inventory, v.abs());
+      dr(e.returnToVendor ? a.grni : a.cogs, v.abs()); cr(a.inventory, v.abs());
       break;
     case 'adjust_in':
       dr(a.inventory, v); cr(a.adjustment, v);
