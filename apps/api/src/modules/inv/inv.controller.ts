@@ -5,6 +5,7 @@ import { parse } from '../../common/validate';
 import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { InvService } from './inv.service';
+import { ValuationService } from './valuation.service';
 
 const uuid = z.string().uuid();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -15,13 +16,14 @@ const status = z.enum(['active', 'inactive']);
 const addr = z.record(z.string(), z.string().max(120)).optional();
 const lotFields = { lotId: uuid.nullable().optional(), lotNo: z.string().trim().min(1).max(60).nullable().optional(), expiryDate: date.nullable().optional(), mfgDate: date.nullable().optional() };
 const serials = z.array(z.string().trim().min(1).max(80)).max(1000).nullable().optional();
-const moveLine = z.object({ productId: uuid, variantId: uuid.nullable().optional(), locationId: uuid, qty, uomId: uuid.nullable().optional(), ...lotFields, serials });
+const cost = z.string().regex(/^\d{1,14}(\.\d{1,6})?$/, 'a non-negative decimal string');
+const moveLine = z.object({ unitCost: cost.nullable().optional(), productId: uuid, variantId: uuid.nullable().optional(), locationId: uuid, qty, uomId: uuid.nullable().optional(), ...lotFields, serials });
 
 @ApiTags('inventory')
 @ApiBearerAuth()
 @Controller('inv')
 export class InvController {
-  constructor(private readonly s: InvService) {}
+  constructor(private readonly s: InvService, private readonly v: ValuationService) {}
   // movement types
   @CompanyScoped() @RequirePermission('inv.warehouses.read') @Get('movement-types') types(@Req() r: AuthedRequest) { return this.s.listTypes(r.companyId!); }
   @CompanyScoped() @RequirePermission('inv.warehouses.manage') @Post('movement-types') createType(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createType(r.companyId!, parse(z.object({ code: code, name: z.string().trim().min(1).max(80), direction: z.enum(['in', 'out', 'adjust']) }), b)); }
@@ -47,6 +49,17 @@ export class InvController {
   @CompanyScoped() @RequirePermission('inv.lots.manage') @Patch('lots/:id') setLot(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.setLot(r.companyId!, id, parse(z.object({ status: z.enum(['active', 'quarantine']).optional(), expiryDate: date.nullable().optional() }), b)); }
   @CompanyScoped() @RequirePermission('inv.lots.read') @Get('serials/trace') traceSerial(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(z.object({ productId: uuid, serialNo: z.string().min(1).max(80) }), q); return this.s.traceSerial(r.companyId!, p.productId, p.serialNo); }
   @CompanyScoped() @RequirePermission('inv.lots.read') @Get('pick-suggestions') pick(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(z.object({ productId: uuid, qty: pos, date: date.optional() }), q); return this.s.suggestPick(r.companyId!, p.productId, p.qty, p.date); }
+  // valuation
+  @CompanyScoped() @RequirePermission('inv.valuation.read') @Get('valuation') valuation(@Req() r: AuthedRequest) { return this.v.valuation(r.companyId!); }
+  @CompanyScoped() @RequirePermission('inv.valuation.read') @Get('valuation/entries') entries(@Req() r: AuthedRequest, @Query() q: unknown) { return this.v.entries(r.companyId!, parse(z.object({ productId: uuid.optional(), from: date.optional(), to: date.optional(), limit: z.coerce.number().int().min(1).max(1000).optional() }), q)); }
+  @CompanyScoped() @RequirePermission('inv.valuation.read') @Get('valuation/:productId') valuationConfig(@Req() r: AuthedRequest, @Param('productId', ParseUUIDPipe) id: string) { return this.v.getConfig(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('inv.valuation.read') @Get('valuation/:productId/layers') layers(@Req() r: AuthedRequest, @Param('productId', ParseUUIDPipe) id: string) { return this.v.layers(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('inv.valuation.manage') @Put('valuation/:productId') setValuation(@Req() r: AuthedRequest, @Param('productId', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.v.setConfig(r.companyId!, id, parse(z.object({ method: z.enum(['fifo', 'avg', 'standard']), standardCost: cost.nullable().optional() }), b)); }
+  @CompanyScoped() @RequirePermission('inv.valuation.manage') @Post('valuation/:productId/revalue') revalue(@Req() r: AuthedRequest, @Param('productId', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.v.revalue(r.companyId!, r.user!, id, parse(z.object({ date, memo: z.string().max(300).nullable().optional(), newStandardCost: cost.optional(), valueAdjustment: qty.optional() }), b)); }
+  @CompanyScoped() @RequirePermission('inv.valuation.read') @Get('landed-costs') landed(@Req() r: AuthedRequest) { return this.v.listLandedCosts(r.companyId!); }
+  @CompanyScoped() @RequirePermission('inv.valuation.read') @Get('landed-costs/receipts') landedReceipts(@Req() r: AuthedRequest, @Query() q: unknown) { return this.v.receipts(r.companyId!, parse(z.object({ productId: uuid.optional() }), q).productId); }
+  @CompanyScoped() @RequirePermission('inv.valuation.read') @Get('landed-costs/:id') landedOne(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.v.getLandedCost(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('inv.landed.manage') @Post('landed-costs') createLanded(@Req() r: AuthedRequest, @Body() b: unknown) { return this.v.createLandedCost(r.companyId!, r.user!, parse(z.object({ date, memo: z.string().max(300).nullable().optional(), basis: z.enum(['qty', 'value']), charges: z.array(z.object({ description: z.string().trim().min(1).max(120), amount: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, 'a positive amount with up to 2 decimals') })).min(1).max(20), moveIds: z.array(uuid).min(1).max(200) }), b)); }
   // transfers
   @CompanyScoped() @RequirePermission('inv.transfers.read') @Get('transfers') transfers(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.listTransfers(r.companyId!, parse(z.object({ status: z.enum(['draft', 'in_transit', 'received', 'cancelled']).optional() }), q).status); }
   @CompanyScoped() @RequirePermission('inv.transfers.read') @Get('transfers/:id') transfer(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.getTransfer(r.companyId!, id); }

@@ -152,7 +152,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 ### FASE 5 — Inventario y almacenes (`inv`)
 - [x] **T5.1** Almacenes, ubicaciones, tipos de movimiento, transferencias entre almacenes. · needs: Fase 2
 - [x] **T5.2** Lotes, series, vencimientos, trazabilidad hacia adelante y atrás. · needs: T5.1
-- [ ] **T5.3** Valoración (FIFO, costo promedio, estándar), costos landed, ajustes y revaluaciones. · needs: T5.1, T3.4
+- [x] **T5.3** Valoración (FIFO, costo promedio, estándar), costos landed, ajustes y revaluaciones. · needs: T5.1, T3.4
 - [ ] **T5.4** Disponibilidad y reservas; conteos físicos y cíclicos. · needs: T5.1
 - [ ] **T5.5** Contabilización automática de inventario y conciliación con el mayor. · needs: T5.3 · **Done when:** valor de inventario = saldo contable en todo momento (prueba automática).
 

@@ -7,20 +7,21 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../iam/iam.service';
 import { CatalogService } from '../masterdata/catalog.service';
 import { NumberingService } from '../platform/numbering.service';
+import { ValuationService } from './valuation.service';
 import { applyReceipt, expiryFor, fefoAllocate, fitsScale, lotBlock, SYSTEM_MOVEMENT_TYPES, signedQty, type Direction, type Tracking } from './inv-rules';
 
 const dstr = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
 const dup = (e: unknown, msg: string): never => { if ((e as { code?: string }).code === '23505') throw new ConflictException(msg); throw e; };
 
 export interface LotSpec { lotId?: string | null; lotNo?: string | null; expiryDate?: string | null; mfgDate?: string | null }
-export interface MoveLineIn extends LotSpec { productId: string; variantId?: string | null; locationId: string; qty: string; uomId?: string | null; serials?: string[] | null }
+export interface MoveLineIn extends LotSpec { unitCost?: string | null; productId: string; variantId?: string | null; locationId: string; qty: string; uomId?: string | null; serials?: string[] | null }
 export interface MoveIn { movementType: string; date: string; memo?: string | null; sourceType?: string | null; sourceId?: string | null; lines: MoveLineIn[] }
-interface Posted { productId: string; variantId: string | null; locationId: string; qty: string; lot?: LotSpec; serialNos?: string[] | null; lotId?: string | null; serialIds?: string[] | null }
+interface Posted { unitCost?: string | null; productId: string; variantId: string | null; locationId: string; qty: string; lot?: LotSpec; serialNos?: string[] | null; lotId?: string | null; serialIds?: string[] | null }
 interface Cfg { tracking: Tracking; requiresExpiry: boolean; shelfLifeDays: number | null }
 
 @Injectable()
 export class InvService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly catalog: CatalogService, private readonly numbering: NumberingService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly catalog: CatalogService, private readonly numbering: NumberingService, private readonly valuation: ValuationService) {}
   private q(sql: string, p: unknown[]) { return this.pool.query(sql, p).then((r) => r.rows); }
 
   private async tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -152,6 +153,10 @@ export class InvService {
       await c.query(`INSERT INTO inv_stock_moves (id, company_id, movement_type_id, product_id, variant_id, location_id, qty, move_date, source_type, source_id, memo, created_by, lot_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [id, companyId, type.id, r.productId, r.variantId, r.locationId, r.qty, date, src.type ?? null, src.id ?? null, memo, user?.id ?? null, tr.lotId]);
       for (const sid of tr.serialIds) await c.query('INSERT INTO inv_move_serials (move_id, serial_id) VALUES ($1,$2)', [id, sid]);
+      if (type.direction !== 'transfer') {
+        const pos = new Decimal(r.qty).gt(0);
+        await this.valuation.costMove(c, companyId, { moveId: id, productId: r.productId, qty: r.qty, date, unitCost: pos ? r.unitCost : null, kind: type.direction === 'adjust' ? (pos ? 'adjust_in' : 'adjust_out') : (pos ? 'receipt' : 'issue'), userId: user?.id ?? null });
+      }
       ids.push(id);
     }
     return ids;
@@ -237,7 +242,8 @@ export class InvService {
     let qty = l.qty;
     if (l.uomId && l.uomId !== p.base) qty = (await this.catalog.convert(companyId, { qty, from: l.uomId, to: p.base, productId: l.productId })).qty;
     if (!fitsScale(qty)) throw new BadRequestException('Quantity has more than 6 decimals after unit conversion');
-    return { productId: l.productId, variantId: l.variantId ?? null, locationId: l.locationId, qty, lot: { lotId: l.lotId, lotNo: l.lotNo, expiryDate: l.expiryDate, mfgDate: l.mfgDate }, serialNos: l.serials?.length ? l.serials : null };
+    const unitCost = l.unitCost ? (qty === l.qty ? l.unitCost : new Decimal(l.unitCost).mul(l.qty).div(qty).toDecimalPlaces(6).toFixed()) : null;
+    return { unitCost, productId: l.productId, variantId: l.variantId ?? null, locationId: l.locationId, qty, lot: { lotId: l.lotId, lotNo: l.lotNo, expiryDate: l.expiryDate, mfgDate: l.mfgDate }, serialNos: l.serials?.length ? l.serials : null };
   }
 
   async postMove(companyId: string, user: AuthUser, i: MoveIn) {

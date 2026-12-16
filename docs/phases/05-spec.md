@@ -21,3 +21,16 @@
 - **Transferencias**: las líneas llevan lote/series; las series se reciben **completas** (sin recepción parcial).
 - **Trazabilidad**: `GET /inv/lots/:id/trace` (dónde está, de dónde vino, a dónde fue, historial completo) y `GET /inv/serials/trace` (historial de una serie). Selección **FEFO** (`GET /inv/pick-suggestions`): primero lo que vence antes, sin lotes en cuarentena/vencidos ni stock en tránsito. `GET /inv/lots?expiringWithinDays=N` lista lotes por vencer (incluye los ya vencidos).
 - Permisos: `inv.lots.read/manage`. La genealogía hacia producción/ventas (documentos origen) se completa cuando existan esos módulos; el libro ya guarda `source_type/source_id`.
+
+## T5.3 — Valoración, costos landed y revaluaciones (`modules/inv/valuation*.ts`, pestaña «Valuación»)
+
+- **Método por producto** (`PUT /inv/valuation/:productId`): `fifo` (PEPS), `avg` (promedio móvil, por defecto) o `standard` (con costo estándar). Solo se cambia con existencia cero; el costo estándar de un producto con stock se cambia por revaluación.
+- **Posición valorizada** (`inv_valuation_positions`): cantidad y valor por producto, a nivel empresa (todas las ubicaciones, incluido el tránsito) en moneda base con 2 decimales (half-even). **Las transferencias no se costean** (no cambian cantidad ni valor totales). Invariante probado: cantidad valorizada = suma de `inv_stock_levels`; valor = suma del subledger.
+- **Capas** (`inv_cost_layers`): una por entrada, con `qty_remaining` y `value_remaining`. Las salidas consumen siempre las capas más antiguas (para el costo FIFO real y para repartir costos landed); con promedio/estándar el valor liberado sale de la posición y la última unidad libera el valor restante exacto.
+- **Costo de las entradas**: `unitCost` por unidad de la línea (se convierte a unidad base si se usa otra unidad); si falta, se usa el costo vigente (promedio o último costo). Con costo estándar, el inventario entra al estándar y la diferencia se registra como **variación de precio de compra** (`variance`). No se permite salir más de la existencia valorizada total de la empresa.
+- **Subledger** (`inv_cost_entries`, solo se agrega): `receipt`, `issue`, `adjust_in/out`, `landed`, `revaluation`, con `value` (efecto en inventario) y `variance` (efecto en resultados: PPV, landed ya consumido). Es la base de la contabilización de T5.5.
+- **Costos landed** (`/inv/landed-costs`): cargos (flete, aranceles, seguro…) prorrateados por cantidad o por valor sobre entradas elegidas; el reparto suma exactamente (el residuo va al mayor peso). Lo que aún está en existencia se capitaliza; lo ya consumido se envía a resultados (`expensed_part`); con costo estándar todo va a variación. Numeración `LC-{YYYY}-{N:5}`.
+- **Revaluación** (`POST /inv/valuation/:id/revalue`): estándar → nuevo costo y ajuste de lo existente; FIFO/promedio → ajuste total repartido entre las capas vigentes (no puede dejar el valor negativo).
+- Reportes: `GET /inv/valuation` (valor total y por producto), `/valuation/:id/layers`, `/valuation/entries`.
+- Permisos: `inv.valuation.read/manage`, `inv.landed.manage`. El stock previo a T5.3 se migra con valor cero (capa de apertura) hasta que se revalúe.
+- Limitaciones: costos en moneda base; sin costeo por lote; el promedio reparte landed con la mecánica de capas (aproximación documentada).

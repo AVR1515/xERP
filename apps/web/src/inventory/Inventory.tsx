@@ -25,13 +25,14 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function Inventory() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'stock' | 'lots' | 'moves' | 'transfers' | 'warehouses'>('stock');
-  const tabs = [['stock', 'inv.tab.stock'], ['lots', 'inv.tab.lots'], ['moves', 'inv.tab.moves'], ['transfers', 'inv.tab.transfers'], ['warehouses', 'inv.tab.warehouses']] as const;
+  const [tab, setTab] = useState<'stock' | 'valuation' | 'lots' | 'moves' | 'transfers' | 'warehouses'>('stock');
+  const tabs = [['stock', 'inv.tab.stock'], ['valuation', 'inv.tab.valuation'], ['lots', 'inv.tab.lots'], ['moves', 'inv.tab.moves'], ['transfers', 'inv.tab.transfers'], ['warehouses', 'inv.tab.warehouses']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.inv')}</h1></div></div>
       <div className="tabs">{tabs.map(([id, k]) => <button key={id} className={`tab${tab === id ? ' active' : ''}`} onClick={() => setTab(id)}>{t(k)}</button>)}</div>
       {tab === 'stock' && <Stock />}
+      {tab === 'valuation' && <Valuation />}
       {tab === 'lots' && <Lots />}
       {tab === 'moves' && <Moves />}
       {tab === 'transfers' && <Transfers />}
@@ -111,13 +112,13 @@ function MoveDialog({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   const { t } = useI18n();
   const types = useInv<MovementType[]>('inv-types', '/api/v1/inv/movement-types');
   const locs = useInv<Location[]>('inv-locations', '/api/v1/inv/locations');
-  const [f, setF] = useState({ type: 'RECEIPT', product: '', location: '', qty: '', date: today(), memo: '', lot: '', expiry: '', serials: '' });
+  const [f, setF] = useState({ type: 'RECEIPT', product: '', location: '', qty: '', date: today(), memo: '', lot: '', expiry: '', serials: '', cost: '' });
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }));
   const usable = (types.data ?? []).filter((x) => x.direction !== 'transfer' && x.status === 'active');
   const submit = async () => {
     setErr(null);
-    try { await request('POST', '/api/v1/inv/moves', { movementType: f.type, date: f.date, memo: f.memo || null, lines: [{ productId: f.product, locationId: f.location, qty: f.qty, lotNo: f.lot || undefined, expiryDate: f.expiry || undefined, serials: f.serials.trim() ? f.serials.split(/[\s,;]+/).filter(Boolean) : undefined }] }); onDone(); } catch (e) { setErr((e as Error).message); }
+    try { await request('POST', '/api/v1/inv/moves', { movementType: f.type, date: f.date, memo: f.memo || null, lines: [{ productId: f.product, locationId: f.location, qty: f.qty, lotNo: f.lot || undefined, expiryDate: f.expiry || undefined, unitCost: f.cost || undefined, serials: f.serials.trim() ? f.serials.split(/[\s,;]+/).filter(Boolean) : undefined }] }); onDone(); } catch (e) { setErr((e as Error).message); }
   };
   return (
     <Modal title={t('inv.postMove')} onClose={onClose}>
@@ -125,6 +126,7 @@ function MoveDialog({ onClose, onDone }: { onClose: () => void; onDone: () => vo
       <ProductSelect value={f.product} onChange={set('product')} />
       <SelectField label={t('inv.col.location')} value={f.location} onChange={set('location')} options={[{ value: '', label: '—' }, ...(locs.data ?? []).filter((l) => l.kind !== 'transit').map((l) => ({ value: l.id, label: `${l.warehouse_code} / ${l.code} · ${l.name}` }))]} />
       <TextField label={t('inv.col.qty')} value={f.qty} onChange={set('qty')} hint={t('inv.qtyHint')} />
+      <TextField label={t('inv.unitCost')} value={f.cost} onChange={set('cost')} hint={t('inv.unitCostHint')} />
       <TextField label={t('inv.col.lot')} value={f.lot} onChange={set('lot')} hint={t('inv.lotHint')} />
       <TextField label={t('inv.col.expiry')} type="date" value={f.expiry} onChange={set('expiry')} />
       <TextField label={t('inv.col.serials')} value={f.serials} onChange={set('serials')} hint={t('inv.serialsHint')} />
@@ -331,6 +333,102 @@ function TrackingDialog({ onClose, onDone }: { onClose: () => void; onDone: () =
       <TextField label={t('inv.shelfLife')} value={f.shelf} onChange={(v) => setF({ ...f, shelf: v })} />
       {err && <p className="field-error" role="alert">{err}</p>}
       <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!f.product} onClick={submit}>{t('inv.save')}</button></div>
+    </Modal>
+  );
+}
+
+interface ValItem { product_id: string; sku: string; name: string; method: string; standard_cost: string | null; qty: string; value: string; unit_cost: string | null; uom: string }
+interface ValReport { total: string; items: ValItem[] }
+interface Landed { id: string; number: string; cost_date: string; basis: string; total: string; memo: string | null }
+interface ReceiptRow { move_id: string; move_no: string; move_date: string; sku: string; qty: string; value: string | null; qty_remaining: string }
+const money = (v: string | number) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function Valuation() {
+  const { t } = useI18n();
+  const rep = useInv<ValReport>('inv-valuation', '/api/v1/inv/valuation');
+  const landed = useInv<Landed[]>('inv-landed', '/api/v1/inv/landed-costs');
+  const [dlg, setDlg] = useState<'method' | 'landed' | { revalue: ValItem } | null>(null);
+  const refresh = useRefresh();
+  const items = rep.data?.items ?? [];
+  const cols: Column<ValItem>[] = [
+    { id: 'sku', header: 'SKU', value: (r) => r.sku },
+    { id: 'name', header: t('inv.col.product'), value: (r) => r.name },
+    { id: 'method', header: t('inv.method'), value: (r) => r.method, render: (r) => <span className="badge">{t(`inv.method.${r.method}` as never)}</span> },
+    { id: 'qty', header: t('inv.col.qty'), value: (r) => Number(r.qty), format: (r) => `${qty(r.qty)} ${r.uom}`, align: 'right' },
+    { id: 'unit', header: t('inv.unitCost'), value: (r) => Number(r.unit_cost ?? 0), format: (r) => (r.unit_cost ? money(r.unit_cost) : '—'), align: 'right' },
+    { id: 'value', header: t('inv.value'), value: (r) => Number(r.value), format: (r) => money(r.value), align: 'right' },
+    { id: 'act', header: '', value: () => '', render: (r) => <button className="btn-link" onClick={() => setDlg({ revalue: r })}>{t('inv.revalue')}</button> },
+  ];
+  const lcols: Column<Landed>[] = [
+    { id: 'no', header: t('gl.col.number'), value: (l) => l.number }, { id: 'date', header: t('gl.col.date'), value: (l) => d10(l.cost_date) },
+    { id: 'basis', header: t('inv.basis'), value: (l) => l.basis, format: (l) => t(`inv.basis.${l.basis}` as never) }, { id: 'memo', header: t('gl.col.description'), value: (l) => l.memo ?? '' },
+    { id: 'total', header: t('gl.col.amount'), value: (l) => Number(l.total), format: (l) => money(l.total), align: 'right' },
+  ];
+  return (
+    <>
+      <div className="cards">
+        <div className="card"><div className="card-label">{t('inv.card.value')}</div><div className="card-value">{money(rep.data?.total ?? 0)}</div></div>
+        <div className="card"><div className="card-label">{t('inv.card.skus')}</div><div className="card-value">{items.length}</div></div>
+      </div>
+      <div className="data-toolbar"><button className="btn" onClick={() => setDlg('method')}>{t('inv.costingMethod')}</button><button className="btn btn-primary" onClick={() => setDlg('landed')}>{t('inv.newLanded')}</button></div>
+      <section className="panel"><div className="panel-head"><h2>{t('inv.tab.valuation')}</h2></div><DataTable rows={items} columns={cols} rowKey={(r) => r.product_id} exportName="valuation" pageSize={15} empty={t('inv.noStock')} /></section>
+      <section className="panel"><div className="panel-head"><h2>{t('inv.landedCosts')}</h2></div><DataTable rows={landed.data ?? []} columns={lcols} rowKey={(l) => l.id} exportName="landed-costs" pageSize={10} empty={t('inv.noLanded')} /></section>
+      {dlg === 'method' && <MethodDialog onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
+      {dlg === 'landed' && <LandedDialog onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
+      {dlg && typeof dlg === 'object' && <RevalueDialog item={dlg.revalue} onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
+    </>
+  );
+}
+
+function MethodDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const [f, setF] = useState({ product: '', method: 'avg', std: '' }); const [err, setErr] = useState<string | null>(null);
+  const submit = async () => { setErr(null); try { await request('PUT', `/api/v1/inv/valuation/${f.product}`, { method: f.method, standardCost: f.method === 'standard' ? f.std : null }); onDone(); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Modal title={t('inv.costingMethod')} onClose={onClose}>
+      <ProductSelect value={f.product} onChange={(v) => setF({ ...f, product: v })} />
+      <SelectField label={t('inv.method')} value={f.method} onChange={(v) => setF({ ...f, method: v })} options={['fifo', 'avg', 'standard'].map((m) => ({ value: m, label: t(`inv.method.${m}` as never) }))} />
+      {f.method === 'standard' && <TextField label={t('inv.standardCost')} value={f.std} onChange={(v) => setF({ ...f, std: v })} />}
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!f.product} onClick={submit}>{t('inv.save')}</button></div>
+    </Modal>
+  );
+}
+
+function RevalueDialog({ item, onClose, onDone }: { item: ValItem; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const std = item.method === 'standard';
+  const [v, setV] = useState(''); const [memo, setMemo] = useState(''); const [err, setErr] = useState<string | null>(null);
+  const submit = async () => { setErr(null); try { await request('POST', `/api/v1/inv/valuation/${item.product_id}/revalue`, { date: today(), memo: memo || null, ...(std ? { newStandardCost: v } : { valueAdjustment: v }) }); onDone(); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Modal title={`${t('inv.revalue')} · ${item.sku}`} onClose={onClose}>
+      <p className="muted small">{t('inv.value')}: {money(item.value)} · {t('inv.col.qty')}: {qty(item.qty)}</p>
+      <TextField label={std ? t('inv.newStandard') : t('inv.valueAdjustment')} value={v} onChange={setV} hint={std ? undefined : t('inv.adjustHint')} autoFocus />
+      <TextField label={t('gl.col.description')} value={memo} onChange={setMemo} />
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!v} onClick={submit}>{t('inv.save')}</button></div>
+    </Modal>
+  );
+}
+
+function LandedDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const receipts = useInv<ReceiptRow[]>('inv-receipts', '/api/v1/inv/landed-costs/receipts');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [f, setF] = useState({ desc: 'Freight', amount: '', basis: 'qty', memo: '' }); const [err, setErr] = useState<string | null>(null);
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const submit = async () => { setErr(null); try { await request('POST', '/api/v1/inv/landed-costs', { date: today(), basis: f.basis, memo: f.memo || null, charges: [{ description: f.desc, amount: f.amount }], moveIds: [...sel] }); onDone(); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Modal title={t('inv.newLanded')} onClose={onClose}>
+      <TextField label={t('gl.col.description')} value={f.desc} onChange={(v) => setF({ ...f, desc: v })} />
+      <TextField label={t('gl.col.amount')} value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />
+      <SelectField label={t('inv.basis')} value={f.basis} onChange={(v) => setF({ ...f, basis: v })} options={['qty', 'value'].map((b) => ({ value: b, label: t(`inv.basis.${b}` as never) }))} />
+      <p className="muted small">{t('inv.pickReceipts')}</p>
+      <div style={{ maxHeight: 220, overflow: 'auto' }}>
+        {(receipts.data ?? []).map((r) => <label key={r.move_id} className="check" style={{ display: 'flex', gap: 8 }}><input type="checkbox" checked={sel.has(r.move_id)} onChange={() => toggle(r.move_id)} /> #{r.move_no} · {d10(r.move_date)} · {r.sku} · {qty(r.qty)} {r.value ? `· ${money(r.value)}` : ''}</label>)}
+      </div>
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!sel.size || !f.amount} onClick={submit}>{t('inv.create')}</button></div>
     </Modal>
   );
 }
