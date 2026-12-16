@@ -38,6 +38,11 @@ export class ApService implements OnModuleInit {
     @Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly gl: GlService, private readonly periods: PeriodsService, private readonly journals: JournalsService, private readonly posting: PostingService,
     private readonly locale: LocaleService, private readonly numbering: NumberingService, private readonly approvals: ApprovalsService, private readonly terms: TermsService, private readonly tax: TaxService,
   ) {}
+  private readonly guards: { validate: ((companyId: string, d: ApDoc) => Promise<string[]>)[]; void: ((companyId: string, d: ApDoc) => Promise<string[]>)[] } = { validate: [], void: [] };
+  private readonly postHooks: ((companyId: string, d: ApDoc) => Promise<void>)[] = [];
+  /** Other modules (e.g. procurement's three-way match) can veto validation/voiding with error messages, or react after posting. */
+  addGuard(kind: 'validate' | 'void', fn: (companyId: string, d: ApDoc) => Promise<string[]>) { this.guards[kind].push(fn); }
+  addPostHook(fn: (companyId: string, d: ApDoc) => Promise<void>) { this.postHooks.push(fn); }
   private q(sql: string, p: unknown[]) { return this.pool.query(sql, p).then((r) => r.rows); }
   onModuleInit() { this.approvals.onDecision((d) => this.onDecision(d)); }
 
@@ -190,6 +195,7 @@ export class ApService implements OnModuleInit {
       errors.push(...(await this.gl.validateLine(companyId, l.account_id, { costCenterId: l.cost_center_id, fundId: l.fund_id, dimensions: l.dimensions }, day(d.gl_date)!, true)).map((m) => `Line ${l.line_no}: ${m}`));
     }
     for (const t of d.taxes as { jurisdiction: string; account_id: string | null }[]) if (!t.account_id) errors.push(`Use tax ${t.jurisdiction}: the rate has no liability account`);
+    for (const g of this.guards.validate) errors.push(...(await g(companyId, d)));
     return errors;
   }
   async check(companyId: string, id: string) { const errors = await this.validate(companyId, await this.get(companyId, id)); return { ok: !errors.length, errors }; }
@@ -245,7 +251,9 @@ export class ApService implements OnModuleInit {
       await this.audit.record({ entity: AP_ENTITY, entityId: id, action: 'post', after: { number, journalId: ev.journal_id }, companyId }, c);
       await c.query('COMMIT');
     } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
-    return this.get(companyId, id);
+    const posted = await this.get(companyId, id);
+    for (const h of this.postHooks) await h(companyId, posted);
+    return posted;
   }
 
   /** Voids a posted document that has no applications or payments, by reversing its journal. */
@@ -253,6 +261,7 @@ export class ApService implements OnModuleInit {
     const d = await this.get(companyId, id);
     if (d.status !== 'posted') throw new ConflictException('Only posted documents can be voided');
     if (D(d.amount_applied).gt(0) || D(d.amount_paid).gt(0) || (d.applications as unknown[]).length) throw new ConflictException('The document has applications or payments; undo them first');
+    for (const g of this.guards.void) { const e = await g(companyId, d); if (e.length) throw new ConflictException(e.join('; ')); }
     const rev = await this.journals.reverse(companyId, user.id, d.journal_id as string, { date: date ?? new Date().toISOString().slice(0, 10), description: `Void ${d.number}: ${d.supplier_ref}` });
     await this.pool.query(`UPDATE ap_documents SET status = 'void', version = version + 1, updated_at = now() WHERE id = $1`, [id]);
     await this.audit.record({ entity: AP_ENTITY, entityId: id, action: 'void', after: { reversalId: rev.id }, companyId });

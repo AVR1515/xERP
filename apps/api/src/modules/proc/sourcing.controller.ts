@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { parse } from '../../common/validate';
@@ -6,6 +6,7 @@ import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { AgreementsService } from './agreements.service';
 import { PurchaseOrdersService } from './orders.service';
+import { MatchingService } from './matching.service';
 import { ReceivingService } from './receiving.service';
 import { RfqService } from './rfq.service';
 
@@ -86,4 +87,22 @@ export class ReceivingController {
   @CompanyScoped() @RequirePermission('proc.receipts.read') @Get('returns') returns(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.listReturns(r.companyId!, parse(z.object({ poId: uuid.optional() }), q).poId); }
   @CompanyScoped() @RequirePermission('proc.receipts.read') @Get('returns/:id') ret(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.getReturn(r.companyId!, id); }
   @CompanyScoped() @RequirePermission('proc.receipts.post') @Post('returns') returnGoods(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.returnGoods(r.companyId!, r.user!, parse(z.object({ receiptId: uuid, returnDate: date.optional(), reason: z.string().trim().min(1).max(300), notes: note, lines: z.array(retLine).min(1).max(500) }), b)); }
+}
+
+const pct = z.string().regex(/^\d{1,3}(\.\d{1,4})?$/, 'a percentage').refine((v) => Number(v) <= 100, 'at most 100');
+const amt = z.string().regex(/^\d{1,16}(\.\d{1,2})?$/, 'a decimal amount');
+
+@ApiTags('procurement')
+@ApiBearerAuth()
+@Controller('proc/matching')
+export class MatchingController {
+  constructor(private readonly s: MatchingService) {}
+  @CompanyScoped() @RequirePermission('proc.matching.read') @Get('settings') settings(@Req() r: AuthedRequest) { return this.s.getSettings(r.companyId!); }
+  @CompanyScoped() @RequirePermission('proc.matching.manage') @Put('settings') setSettings(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.setSettings(r.companyId!, parse(z.object({ qtyPct: pct.optional(), pricePct: pct.optional(), amount: amt.optional() }), b)); }
+  @CompanyScoped() @RequirePermission('proc.matching.read') @Get('exceptions') exceptions(@Req() r: AuthedRequest) { return this.s.exceptions(r.companyId!); }
+  @CompanyScoped() @RequirePermission('proc.matching.read') @Get('invoices/:id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('proc.matching.manage') @Post('invoices/:id') match(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.match(r.companyId!, r.user!, id, parse(z.object({ lines: z.array(z.object({ lineNo: z.number().int().min(1), poLineId: uuid })).min(1).max(500) }), b).lines); }
+  @CompanyScoped() @RequirePermission('proc.matching.manage') @Delete('invoices/:id') clear(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.clear(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('proc.matching.override') @Post('invoices/:id/override') override(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.override(r.companyId!, r.user!, id, parse(z.object({ reason: z.string().trim().min(3).max(300) }), b).reason); }
+  @CompanyScoped() @RequirePermission('proc.matching.manage') @Post('post-variances') postVariances(@Req() r: AuthedRequest) { return this.s.postPendingVariances(r.companyId!); }
 }

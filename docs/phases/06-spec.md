@@ -31,3 +31,14 @@
 - Consultas: `GET /proc/receipts[?poId&vendorId]`, `/proc/receipts/:id`, `/proc/returns[?poId]`, `/proc/returns/:id`. UI: pestaña "Recepciones" y botón "Recibir mercancía" en la orden.
 - Limitaciones: sin tolerancia de sobre-recepción (las tolerancias llegan con el cotejo 3-way, T6.4); una devolución se valora al costo vigente, que puede diferir del precio de la recepción original.
 - Permisos: `proc.receipts.read`, `proc.receipts.post`.
+
+## T6.4 — Cotejo 3-way (orden–recepción–factura) con tolerancias y excepciones
+
+- **Modelo** (migración 0038): `proc_match_settings` (tolerancias por empresa: % de cantidad, % de precio, monto de precio) y `proc_matches` (una fila por línea de factura de AP, clave `(document_id, line_no)`, con la línea de orden, cantidad/precio facturados, precio de orden, variación, estado `ok | exception | overridden` y excepciones en JSON). El cotejo es una capa sobre `ap_documents`; AP no conoce compras salvo por ganchos genéricos (`ApService.addGuard('validate'|'void')` y `addPostHook`).
+- **Reglas** (`matching-rules.ts`): `qty_exceeds_received` (cantidad facturada > recibido neto − ya facturado, con tolerancia de cantidad), `qty_exceeds_ordered`, `order_not_approved` y `price_variance` (precio facturado > precio de orden y excede **a la vez** el % y el monto de tolerancia; una factura más barata es favorable y nunca es excepción).
+- **Flujo**: `POST /proc/matching/invoices/:id` vincula líneas de factura (borrador/rechazada, tipo `invoice`, mismo proveedor) con líneas de orden y evalúa; `GET` reevalúa con las recepciones actuales (una recepción tardía limpia la excepción); `DELETE` quita el cotejo. Las líneas de bienes se redirigen a la cuenta GRNI para que la factura libere lo acumulado en la recepción.
+- **Bloqueo**: mientras haya excepciones sin resolver, enviar o contabilizar la factura de AP falla. `POST …/override` (permiso `proc.matching.override`, motivo obligatorio, auditado) acepta las excepciones. `GET /proc/matching/exceptions` es la lista de trabajo.
+- **Contabilidad**: al contabilizar la factura, el evento `proc.invoice_variance` mueve la diferencia (importe de línea − cantidad × precio de orden) de GRNI a la cuenta de variación de precio (PPV): positiva → Dr PPV / Cr GRNI; negativa al revés. Idempotente por factura; `POST /proc/matching/post-variances` reintenta pendientes. No se puede anular una factura con variación contabilizada (usar nota de crédito).
+- **UI**: pestaña "Cotejo de facturas" (tolerancias, excepciones, diálogo para cotejar y ver resultado/aceptar excepciones).
+- Limitaciones: el impuesto de líneas de bienes cae en la variación PPV; no hay cotejo de notas de crédito contra devoluciones; `proc_po_lines.invoiced_qty` no se usa (se calcula desde los cotejos de facturas no anuladas).
+- Permisos: `proc.matching.read/manage/override`.
