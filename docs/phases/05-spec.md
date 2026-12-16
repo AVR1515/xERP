@@ -44,3 +44,12 @@
 - **Contabilización** (`POST /post`, permiso `inv.counts.post` separado de `inv.counts.manage`): un `ADJUSTMENT` por línea con diferencia = contado − foto, de modo que los movimientos ocurridos durante el conteo se conservan; exige todas las líneas contadas salvo `skipUncounted`. Cada ajuste pasa por la valoración (T5.3) y queda enlazado a la línea.
 - **Plan cíclico** (`GET /inv/counts/cycle-suggestions`): clasificación **ABC** por valor (80 % A, 15 % B, resto C) y frecuencia 30/90/180 días según la fecha del último conteo contabilizado.
 - Permisos: `inv.reservations.read/manage`, `inv.counts.read/manage/post`.
+
+## T5.5 — Contabilización automática de inventario y conciliación con el mayor
+
+- **Configuración** (`inv_gl_settings`, migración 0034; `GET/PUT /inv/gl/settings`, `POST /inv/gl/setup`): cuentas de Inventario (activo), Costo de ventas, Recibido no facturado/GRNI (pasivo), Ajustes de inventario, Variación de precio de compra (PPV) y Revaluación. `setup` asigna 1300 y 5100 del plan estándar y crea 2150, 5200, 5300 y 5400 si faltan. Sin configuración no se contabiliza nada y la conciliación indica `configured: false`.
+- **Un asiento por cada entrada de costo** (`inv_cost_entries`, append-only) mediante el motor de contabilización (evento `inv.cost_entry`, idempotente por id de entrada): recepción Dr Inventario / Cr GRNI (+ PPV si costo estándar); salida Dr Costo de ventas / Cr Inventario; ajuste ±; costo en destino (landed) Dr Inventario (y Dr Costo de ventas, o PPV si es estándar) / Cr GRNI; revaluación Dr/Cr Inventario contra Revaluación. Saldos de apertura y transferencias no generan asiento.
+- **Automático**: un interceptor contabiliza tras cada operación de inventario exitosa (si `autoPost`); nunca falla la operación de inventario. Si el período está cerrado o no existe, la entrada queda **pendiente** (`GET /inv/gl/pending`, con el motivo) y se reintenta con `POST /inv/gl/post-pending`.
+- **Conciliación** (`GET /inv/gl/reconciliation?asOf=`): valor del auxiliar vs saldo de la cuenta de inventario en el libro primario; la diferencia se explica con lo pendiente (`pendingValue`) y con asientos manuales a la cuenta (`glOther`, `otherJournals`). `reconciled` = diferencia 0. La prueba automática verifica diferencia 0.00 tras cada tipo de transacción (FIFO, promedio, estándar, landed, revaluación, conteos, reservas, transferencias).
+- Limitación conocida: mapeo de cuentas solo a nivel de empresa (no por categoría de producto).
+- Permisos: `inv.gl.read`, `inv.gl.manage`. UI: pestaña "Contabilidad".

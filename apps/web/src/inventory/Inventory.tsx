@@ -25,8 +25,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function Inventory() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'stock' | 'availability' | 'counts' | 'valuation' | 'lots' | 'moves' | 'transfers' | 'warehouses'>('stock');
-  const tabs = [['stock', 'inv.tab.stock'], ['availability', 'inv.tab.availability'], ['counts', 'inv.tab.counts'], ['valuation', 'inv.tab.valuation'], ['lots', 'inv.tab.lots'], ['moves', 'inv.tab.moves'], ['transfers', 'inv.tab.transfers'], ['warehouses', 'inv.tab.warehouses']] as const;
+  const [tab, setTab] = useState<'stock' | 'availability' | 'counts' | 'valuation' | 'accounting' | 'lots' | 'moves' | 'transfers' | 'warehouses'>('stock');
+  const tabs = [['stock', 'inv.tab.stock'], ['availability', 'inv.tab.availability'], ['counts', 'inv.tab.counts'], ['valuation', 'inv.tab.valuation'], ['accounting', 'inv.tab.accounting'], ['lots', 'inv.tab.lots'], ['moves', 'inv.tab.moves'], ['transfers', 'inv.tab.transfers'], ['warehouses', 'inv.tab.warehouses']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.inv')}</h1></div></div>
@@ -35,6 +35,7 @@ export function Inventory() {
       {tab === 'availability' && <Availability />}
       {tab === 'counts' && <Counts />}
       {tab === 'valuation' && <Valuation />}
+      {tab === 'accounting' && <Accounting />}
       {tab === 'lots' && <Lots />}
       {tab === 'moves' && <Moves />}
       {tab === 'transfers' && <Transfers />}
@@ -378,6 +379,58 @@ function Valuation() {
       {dlg === 'method' && <MethodDialog onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
       {dlg === 'landed' && <LandedDialog onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
       {dlg && typeof dlg === 'object' && <RevalueDialog item={dlg.revalue} onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
+    </>
+  );
+}
+
+interface GlSettings { autoPost: boolean; inventoryAccountId: string | null; cogsAccountId: string | null; grniAccountId: string | null; adjustmentAccountId: string | null; ppvAccountId: string | null; revaluationAccountId: string | null }
+interface PendingEntry { id: string; kind: string; entry_date: string; value: string; variance: string; error: string | null }
+interface Recon { configured: boolean; subledgerValue: string; postedToGl: string; pendingValue: string; glBalance: string; glOther: string; difference: string; reconciled: boolean; otherJournals: { number: string; entry_date: string; source: string; description: string; amount: string }[] }
+interface GlAccount { id: string; code: string; name: string; type: string }
+
+function Accounting() {
+  const { t } = useI18n();
+  const settings = useInv<GlSettings>('inv-gl-settings', '/api/v1/inv/gl/settings');
+  const rec = useInv<Recon>('inv-gl-recon', '/api/v1/inv/gl/reconciliation');
+  const pending = useInv<PendingEntry[]>('inv-gl-pending', '/api/v1/inv/gl/pending');
+  const accounts = useInv<GlAccount[]>('inv-gl-accounts', '/api/v1/gl/accounts');
+  const refresh = useRefresh();
+  const [err, setErr] = useState<string | null>(null);
+  const run = async (m: 'POST' | 'PUT', path: string, body?: unknown) => { setErr(null); try { await request(m, `/api/v1/inv/gl/${path}`, body); void refresh(); } catch (e) { setErr((e as Error).message); } };
+  const s = settings.data; const r = rec.data;
+  const configured = !!s && [s.inventoryAccountId, s.cogsAccountId, s.grniAccountId, s.adjustmentAccountId, s.ppvAccountId, s.revaluationAccountId].every(Boolean);
+  const accName = (id: string | null) => { const a = (accounts.data ?? []).find((x) => x.id === id); return a ? `${a.code} · ${a.name}` : '—'; };
+  const mapping: [string, string | null][] = [['inv.gl.inventory', s?.inventoryAccountId ?? null], ['inv.gl.cogs', s?.cogsAccountId ?? null], ['inv.gl.grni', s?.grniAccountId ?? null], ['inv.gl.adjustment', s?.adjustmentAccountId ?? null], ['inv.gl.ppv', s?.ppvAccountId ?? null], ['inv.gl.revaluation', s?.revaluationAccountId ?? null]];
+  const pcols: Column<PendingEntry>[] = [
+    { id: 'date', header: t('gl.col.date'), value: (p) => d10(p.entry_date) },
+    { id: 'kind', header: t('inv.gl.kind'), value: (p) => p.kind },
+    { id: 'value', header: t('gl.col.amount'), value: (p) => Number(p.value), format: (p) => money(p.value), align: 'right' },
+    { id: 'err', header: t('inv.gl.error'), value: (p) => p.error ?? '' },
+  ];
+  const ocols: Column<Recon['otherJournals'][number]>[] = [
+    { id: 'no', header: t('gl.col.number'), value: (j) => j.number }, { id: 'date', header: t('gl.col.date'), value: (j) => d10(j.entry_date) },
+    { id: 'desc', header: t('gl.col.description'), value: (j) => j.description ?? '' }, { id: 'amt', header: t('gl.col.amount'), value: (j) => Number(j.amount), format: (j) => money(j.amount), align: 'right' },
+  ];
+  return (
+    <>
+      {err && <div className="alert alert-error">{err}</div>}
+      {s && !configured && <section className="panel"><div className="panel-head"><h2>{t('inv.gl.setupTitle')}</h2></div><div style={{ padding: 16 }}><p>{t('inv.gl.setupHelp')}</p><button className="btn btn-primary" onClick={() => void run('POST', 'setup')}>{t('inv.gl.setup')}</button></div></section>}
+      {s && configured && r && (
+        <>
+          <div className="cards">
+            <div className="card"><div className="card-label">{t('inv.gl.subledger')}</div><div className="card-value">{money(r.subledgerValue)}</div></div>
+            <div className="card"><div className="card-label">{t('inv.gl.balance')}</div><div className="card-value">{money(r.glBalance)}</div></div>
+            <div className="card"><div className="card-label">{t('inv.gl.difference')}</div><div className="card-value">{money(r.difference)}</div><span className={`badge${r.reconciled ? '' : ' badge-warn'}`}>{t(r.reconciled ? 'inv.gl.ok' : 'inv.gl.off')}</span></div>
+          </div>
+          <div className="data-toolbar">
+            <button className="btn btn-primary" onClick={() => void run('POST', 'post-pending')}>{t('inv.gl.postPending')}</button>
+            <button className="btn" onClick={() => void run('PUT', 'settings', { autoPost: !s.autoPost })}>{t(s.autoPost ? 'inv.gl.autoOn' : 'inv.gl.autoOff')}</button>
+          </div>
+          <section className="panel"><div className="panel-head"><h2>{t('inv.gl.mapping')}</h2></div><div style={{ padding: 16, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>{mapping.map(([k, id]) => <div key={k}><span className="muted">{t(k as never)}</span><div>{accName(id)}</div></div>)}</div></section>
+          <section className="panel"><div className="panel-head"><h2>{t('inv.gl.pending')}</h2></div><DataTable rows={pending.data ?? []} columns={pcols} rowKey={(p) => p.id} exportName="inv-pending-gl" pageSize={10} empty={t('inv.gl.noPending')} /></section>
+          <section className="panel"><div className="panel-head"><h2>{t('inv.gl.other')}</h2></div><DataTable rows={r.otherJournals} columns={ocols} rowKey={(j) => j.number} exportName="inv-other-journals" pageSize={10} empty={t('inv.gl.noOther')} /></section>
+        </>
+      )}
     </>
   );
 }

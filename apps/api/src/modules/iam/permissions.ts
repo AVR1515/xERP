@@ -86,6 +86,8 @@ export const PERMISSIONS = [
   { code: 'inv.counts.read', description: 'View physical and cycle counts' },
   { code: 'inv.counts.manage', description: 'Start counts and enter counted quantities' },
   { code: 'inv.counts.post', description: 'Post count variances as stock adjustments' },
+  { code: 'inv.gl.read', description: 'View inventory accounting settings, pending entries and the reconciliation with the ledger' },
+  { code: 'inv.gl.manage', description: 'Configure inventory accounts and post inventory entries to the ledger' },
   { code: 'inv.transfers.read', description: 'View inter-warehouse transfers' },
   { code: 'inv.transfers.manage', description: 'Create, ship, receive and cancel inter-warehouse transfers' },
   { code: 'ar.applications.manage', description: 'Apply and unapply receipts and credit notes' },

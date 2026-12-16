@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { UseInterceptors, Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { parse } from '../../common/validate';
 import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
+import { InvGlInterceptor } from './inv-gl.interceptor';
 import { AvailabilityService } from './availability.service';
 import { CountsService } from './counts.service';
 
@@ -14,6 +15,7 @@ const serials = z.array(z.string().trim().min(1).max(80)).max(1000).nullable().o
 
 @ApiTags('inventory')
 @ApiBearerAuth()
+@UseInterceptors(InvGlInterceptor)
 @Controller('inv')
 export class StockControlController {
   constructor(private readonly a: AvailabilityService, private readonly k: CountsService) {}

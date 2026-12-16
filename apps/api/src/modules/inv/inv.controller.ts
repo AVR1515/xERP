@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { UseInterceptors, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { parse } from '../../common/validate';
 import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
+import { InvGlInterceptor } from './inv-gl.interceptor';
 import { InvService } from './inv.service';
 import { ValuationService } from './valuation.service';
 
@@ -21,6 +22,7 @@ const moveLine = z.object({ unitCost: cost.nullable().optional(), productId: uui
 
 @ApiTags('inventory')
 @ApiBearerAuth()
+@UseInterceptors(InvGlInterceptor)
 @Controller('inv')
 export class InvController {
   constructor(private readonly s: InvService, private readonly v: ValuationService) {}
