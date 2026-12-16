@@ -164,7 +164,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T6.5** Evaluación y portal básico de proveedores. · needs: T6.2
 
 ### FASE 7 — Ventas y distribución (`sales`)
-- [ ] **T7.1** Cotizaciones, pedidos, disponibilidad prometida, reglas de precio y descuento, comisiones. · needs: Fases 4, 5
+- [x] **T7.1** Cotizaciones, pedidos, disponibilidad prometida, reglas de precio y descuento, comisiones. · needs: Fases 4, 5
 - [ ] **T7.2** Entregas/envíos, facturación desde pedido, devoluciones y notas de crédito. · needs: T7.1
 - [ ] **T7.3** Punto de venta (POS) con modo offline y cierre de caja. · needs: T7.2
 - [ ] **T7.4** Pedidos de cliente por portal/API. · needs: T7.1

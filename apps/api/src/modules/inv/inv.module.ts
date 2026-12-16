@@ -11,5 +11,5 @@ import { InvService } from './inv.service';
 import { StockControlController } from './stockcontrol.controller';
 import { ValuationService } from './valuation.service';
 
-@Module({ imports: [MasterdataModule, PlatformModule, GlModule], controllers: [InvController, StockControlController, InvGlController], providers: [InvService, ValuationService, AvailabilityService, CountsService, InvGlService], exports: [InvService, ValuationService, InvGlService] })
+@Module({ imports: [MasterdataModule, PlatformModule, GlModule], controllers: [InvController, StockControlController, InvGlController], providers: [InvService, ValuationService, AvailabilityService, CountsService, InvGlService], exports: [InvService, ValuationService, InvGlService, AvailabilityService] })
 export class InvModule {}
