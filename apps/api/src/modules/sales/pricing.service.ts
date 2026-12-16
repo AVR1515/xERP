@@ -12,7 +12,7 @@ import { type DiscountRule, gross, lineAmount, netPrice, pickDiscount, promiseDa
 export interface SalesLineIn { productId?: string | null; description?: string; qty: string; uomId?: string | null; unitPrice?: string; discountPct?: string; warehouseId?: string | null }
 export interface PricedLine { productId: string | null; description: string; qty: string; uomId: string | null; listPrice: string; discountPct: string; discountRuleId: string | null; unitPrice: string; amount: string; gross: string; warehouseId: string | null; promisedDate: string | null; isGoods: boolean }
 export interface RuleIn { name: string; percent: string; productId?: string | null; customerId?: string | null; minQty?: string; validFrom?: string | null; validTo?: string | null; active?: boolean }
-export interface SettingsIn { maxDiscountPct?: string; quoteValidityDays?: number; defaultWarehouseId?: string | null }
+export interface SettingsIn { maxDiscountPct?: string; quoteValidityDays?: number; defaultWarehouseId?: string | null; revenueAccountId?: string | null }
 const today = () => new Date().toISOString().slice(0, 10);
 const day = (v: Date | string | null) => (v === null ? null : typeof v === 'string' ? v.slice(0, 10) : v.toISOString().slice(0, 10));
 
@@ -23,15 +23,16 @@ export class SalesPricingService {
 
   // ---- settings ----------------------------------------------------------------------------
   async getSettings(companyId: string) {
-    const r = (await this.q('SELECT max_discount_pct, quote_validity_days, default_warehouse_id FROM sales_settings WHERE company_id = $1', [companyId]))[0];
-    return { maxDiscountPct: r ? new Decimal(r.max_discount_pct).toFixed() : '100', quoteValidityDays: (r?.quote_validity_days ?? 30) as number, defaultWarehouseId: (r?.default_warehouse_id ?? null) as string | null };
+    const r = (await this.q('SELECT max_discount_pct, quote_validity_days, default_warehouse_id, revenue_account_id FROM sales_settings WHERE company_id = $1', [companyId]))[0];
+    return { maxDiscountPct: r ? new Decimal(r.max_discount_pct).toFixed() : '100', quoteValidityDays: (r?.quote_validity_days ?? 30) as number, defaultWarehouseId: (r?.default_warehouse_id ?? null) as string | null, revenueAccountId: (r?.revenue_account_id ?? null) as string | null };
   }
   async setSettings(companyId: string, user: AuthUser, i: SettingsIn) {
     const cur = await this.getSettings(companyId);
-    const next = { maxDiscountPct: i.maxDiscountPct ?? cur.maxDiscountPct, quoteValidityDays: i.quoteValidityDays ?? cur.quoteValidityDays, defaultWarehouseId: i.defaultWarehouseId === undefined ? cur.defaultWarehouseId : i.defaultWarehouseId };
+    const next = { maxDiscountPct: i.maxDiscountPct ?? cur.maxDiscountPct, quoteValidityDays: i.quoteValidityDays ?? cur.quoteValidityDays, defaultWarehouseId: i.defaultWarehouseId === undefined ? cur.defaultWarehouseId : i.defaultWarehouseId, revenueAccountId: i.revenueAccountId === undefined ? cur.revenueAccountId : i.revenueAccountId };
+    if (next.revenueAccountId && !(await this.q(`SELECT 1 FROM gl_accounts WHERE id = $1 AND company_id = $2 AND type = 'revenue' AND deleted_at IS NULL`, [next.revenueAccountId, companyId])).length) throw new BadRequestException('The revenue account must be an existing revenue account');
     if (next.defaultWarehouseId && !(await this.q('SELECT 1 FROM inv_warehouses WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL', [next.defaultWarehouseId, companyId])).length) throw new BadRequestException('Unknown warehouse');
-    await this.pool.query(`INSERT INTO sales_settings (company_id, max_discount_pct, quote_validity_days, default_warehouse_id) VALUES ($1,$2,$3,$4)
-      ON CONFLICT (company_id) DO UPDATE SET max_discount_pct = $2, quote_validity_days = $3, default_warehouse_id = $4, updated_at = now()`, [companyId, next.maxDiscountPct, next.quoteValidityDays, next.defaultWarehouseId]);
+    await this.pool.query(`INSERT INTO sales_settings (company_id, max_discount_pct, quote_validity_days, default_warehouse_id, revenue_account_id) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (company_id) DO UPDATE SET max_discount_pct = $2, quote_validity_days = $3, default_warehouse_id = $4, revenue_account_id = $5, updated_at = now()`, [companyId, next.maxDiscountPct, next.quoteValidityDays, next.defaultWarehouseId, next.revenueAccountId]);
     await this.audit.record({ entity: 'sales_settings', entityId: companyId, action: 'update', before: cur, after: next, companyId, actor: { id: user.id, email: user.email } });
     return this.getSettings(companyId);
   }

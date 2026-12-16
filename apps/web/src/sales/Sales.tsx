@@ -6,6 +6,7 @@ import { Modal, d10, money, qty } from '../procurement/common';
 import { DataTable } from '../shell/DataTable';
 import { FormActions, SelectField, TextField } from '../shell/forms';
 import type { Column } from '../shell/table';
+import { Fulfillment } from './Fulfillment';
 
 interface Doc { id: string; number: string; status: string; customer_id: string; customer_name: string; order_date?: string; quote_date?: string; valid_until?: string; is_expired?: boolean; promised_date?: string | null; total: string; discount_total: string; subtotal: string; currency: string; version: number; salesperson_email: string | null; order_id?: string | null; quote_number?: string | null; notes: string | null }
 interface DocLine { id: string; line_no: number; sku: string | null; description: string; qty: string; uom: string | null; list_price: string; discount_pct: string; unit_price: string; amount: string; promised_date?: string | null; reserved_qty?: string; delivered_qty?: string }
@@ -23,14 +24,15 @@ const useGet = <T,>(key: string, path: string, enabled = true) => {
 
 export function Sales() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'quotes' | 'orders' | 'pricing' | 'commissions'>('orders');
-  const tabs = [['quotes', 'sales.tab.quotes'], ['orders', 'sales.tab.orders'], ['pricing', 'sales.tab.pricing'], ['commissions', 'sales.tab.commissions']] as const;
+  const [tab, setTab] = useState<'quotes' | 'orders' | 'fulfillment' | 'pricing' | 'commissions'>('orders');
+  const tabs = [['quotes', 'sales.tab.quotes'], ['orders', 'sales.tab.orders'], ['fulfillment', 'sales.tab.deliveries'], ['pricing', 'sales.tab.pricing'], ['commissions', 'sales.tab.commissions']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.sales')}</h1></div></div>
       <div className="tabs">{tabs.map(([id, k]) => <button key={id} className={`tab${tab === id ? ' active' : ''}`} onClick={() => setTab(id)}>{t(k)}</button>)}</div>
       {tab === 'quotes' && <Documents kind="quotes" />}
       {tab === 'orders' && <Documents kind="orders" />}
+      {tab === 'fulfillment' && <Fulfillment />}
       {tab === 'pricing' && <Pricing />}
       {tab === 'commissions' && <Commissions />}
     </>
@@ -119,6 +121,14 @@ function ViewDialog({ kind, id, onClose, onChanged, onOpen }: { kind: 'quotes' |
   const [err, setErr] = useState<string | null>(null);
   const act = async (path: string) => { setErr(null); try { const r = await request<{ id: string }>('POST', `/api/v1/sales/${kind}/${id}/${path}`, {}); onChanged(); if (path === 'convert') { onClose(); onOpen(r.id); } else await q.refetch(); } catch (e) { setErr((e as Error).message); } };
   const d = q.data;
+  const ship = async () => {
+    setErr(null);
+    try {
+      const lines = (d?.lines ?? []).filter((l) => Number(l.qty) - Number(l.delivered_qty ?? 0) > 0).map((l) => ({ orderLineId: l.id, qty: String(Number(l.qty) - Number(l.delivered_qty ?? 0)) }));
+      await request('POST', '/api/v1/sales/deliveries', { orderId: id, lines });
+      onChanged(); await q.refetch();
+    } catch (e) { setErr((e as Error).message); }
+  };
   const cols: Column<DocLine>[] = [
     { id: 'n', header: '#', value: (l) => l.line_no },
     { id: 'item', header: t('inv.col.product'), value: (l) => l.description, render: (l) => <>{l.sku && <span className="muted">{l.sku} · </span>}{l.description}</> },
@@ -126,7 +136,7 @@ function ViewDialog({ kind, id, onClose, onChanged, onOpen }: { kind: 'quotes' |
     { id: 'list', header: t('sales.listPrice'), value: (l) => Number(l.list_price), format: (l) => money(l.list_price), align: 'right' },
     { id: 'disc', header: t('sales.discountPct'), value: (l) => Number(l.discount_pct), format: (l) => `${Number(l.discount_pct)}%`, align: 'right' },
     { id: 'unit', header: t('proc.unitPrice'), value: (l) => Number(l.unit_price), format: (l) => money(l.unit_price), align: 'right' },
-    ...(kind === 'orders' ? [{ id: 'res', header: t('sales.reserved'), value: (l: DocLine) => Number(l.reserved_qty ?? 0), format: (l: DocLine) => qty(l.reserved_qty ?? 0), align: 'right' as const }, { id: 'prom', header: t('sales.promised'), value: (l: DocLine) => d10(l.promised_date ?? null) }] : []),
+    ...(kind === 'orders' ? [{ id: 'res', header: t('sales.reserved'), value: (l: DocLine) => Number(l.reserved_qty ?? 0), format: (l: DocLine) => qty(l.reserved_qty ?? 0), align: 'right' as const }, { id: 'del', header: t('sales.delivered'), value: (l: DocLine) => Number(l.delivered_qty ?? 0), format: (l: DocLine) => qty(l.delivered_qty ?? 0), align: 'right' as const }, { id: 'prom', header: t('sales.promised'), value: (l: DocLine) => d10(l.promised_date ?? null) }] : []),
     { id: 'amt', header: t('gl.col.amount'), value: (l) => Number(l.amount), format: (l) => money(l.amount), align: 'right' },
   ];
   const s = d?.status;
@@ -151,6 +161,8 @@ function ViewDialog({ kind, id, onClose, onChanged, onOpen }: { kind: 'quotes' |
             {kind === 'quotes' && s === 'accepted' && <button className="btn btn-primary" onClick={() => void act('convert')}>{t('sales.convert')}</button>}
             {kind === 'quotes' && d.order_id && <button className="btn" onClick={() => { onClose(); }}>{t('sales.converted')}</button>}
             {kind === 'orders' && ['draft', 'rejected'].includes(s ?? '') && <button className="btn btn-primary" onClick={() => void act('submit')}>{t('sales.submit')}</button>}
+            {kind === 'orders' && ['approved', 'partially_delivered'].includes(s ?? '') && <button className="btn btn-primary" onClick={() => void ship()}>{t('sales.ship')}</button>}
+            {kind === 'orders' && ['partially_delivered', 'delivered', 'closed'].includes(s ?? '') && <button className="btn" onClick={() => void act('invoice')}>{t('sales.invoice')}</button>}
             {kind === 'orders' && ['approved', 'partially_delivered', 'delivered'].includes(s ?? '') && <button className="btn" onClick={() => void act('close')}>{t('sales.close')}</button>}
             {['draft', 'sent', 'accepted'].includes(s ?? '') && kind === 'quotes' && <button className="btn" onClick={() => void act('cancel')}>{t('sales.cancel')}</button>}
             {kind === 'orders' && ['draft', 'rejected', 'pending_approval', 'approved'].includes(s ?? '') && <button className="btn" onClick={() => void act('cancel')}>{t('sales.cancel')}</button>}
@@ -164,7 +176,8 @@ function ViewDialog({ kind, id, onClose, onChanged, onOpen }: { kind: 'quotes' |
 function Pricing() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const settings = useGet<{ maxDiscountPct: string; quoteValidityDays: number }>('sales-settings', '/api/v1/sales/settings');
+  const accounts = useGet<{ id: string; code: string; name: string; type: string }[]>('sales-accounts', '/api/v1/gl/accounts');
+  const settings = useGet<{ maxDiscountPct: string; quoteValidityDays: number; revenueAccountId?: string | null }>('sales-settings', '/api/v1/sales/settings');
   const rules = useGet<Rule[]>('sales-rules', '/api/v1/sales/discount-rules');
   const products = useGet<Product[]>('sales-products', '/api/v1/catalog/products');
   const [form, setForm] = useState<{ maxDiscountPct: string; quoteValidityDays: string } | null>(null);
@@ -187,6 +200,7 @@ function Pricing() {
         {cur && <div className="row" style={{ gap: 12, alignItems: 'end' }}>
           <TextField label={t('sales.maxDiscount')} value={cur.maxDiscountPct} onChange={(v) => setForm({ ...cur, maxDiscountPct: v })} hint={t('sales.maxDiscountHint')} />
           <TextField label={t('sales.validityDays')} value={cur.quoteValidityDays} onChange={(v) => setForm({ ...cur, quoteValidityDays: v })} />
+          <SelectField label={t('sales.revenueAccount')} value={settings.data?.revenueAccountId ?? ''} onChange={(v) => void run(() => request('PUT', '/api/v1/sales/settings', { revenueAccountId: v || null }))} options={[{ value: '', label: '—' }, ...(accounts.data ?? []).filter((a) => a.type === 'revenue').map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }))]} />
           <button className="btn btn-primary" disabled={!form} onClick={() => void run(async () => { await request('PUT', '/api/v1/sales/settings', { maxDiscountPct: form!.maxDiscountPct, quoteValidityDays: Number(form!.quoteValidityDays) }); setForm(null); })}>{t('proc.save')}</button>
         </div>}
       </section>

@@ -66,3 +66,15 @@ export function tierErrors(tiers: Tier[]): string[] {
   if (!tiers.length) e.push('Add at least one tier');
   return e;
 }
+
+/** Order status from what has been delivered: nothing → approved, everything → delivered, otherwise partially_delivered. */
+export function deliveryStatus(lines: { qty: string; deliveredQty: string }[]): 'approved' | 'partially_delivered' | 'delivered' {
+  if (!lines.length) return 'approved';
+  if (lines.every((l) => new Decimal(l.deliveredQty).gte(l.qty))) return 'delivered';
+  return lines.some((l) => new Decimal(l.deliveredQty).gt(0)) ? 'partially_delivered' : 'approved';
+}
+/** Billing progress of an order against what was ordered. */
+export function invoicingStatus(lines: { qty: string; invoicedQty: string }[]): 'none' | 'partial' | 'full' {
+  if (lines.every((l) => new Decimal(l.invoicedQty).lte(0))) return 'none';
+  return lines.every((l) => new Decimal(l.invoicedQty).gte(l.qty)) ? 'full' : 'partial';
+}

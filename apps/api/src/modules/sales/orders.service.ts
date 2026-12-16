@@ -10,6 +10,7 @@ import type { AuthUser } from '../iam/iam.service';
 import { NumberingService } from '../platform/numbering.service';
 import { ApprovalsService, type Decision } from '../workflow/approvals.service';
 import { type SalesLineIn, SalesPricingService } from './pricing.service';
+import { invoicingStatus } from './sales-rules';
 
 export const SO_ENTITY = 'sales_order';
 export interface OrderInput { customerId: string; orderDate?: string; customerPo?: string | null; warehouseId?: string | null; salespersonId?: string | null; notes?: string | null; lines: SalesLineIn[] }
@@ -63,9 +64,9 @@ export class SalesOrdersService implements OnModuleInit {
   async get(companyId: string, id: string, db: Pick<Pool, 'query'> = this.pool) {
     const h = (await db.query(`SELECT ${COLS} ${FROM} WHERE o.id = $1 AND o.company_id = $2 AND o.deleted_at IS NULL`, [id, companyId])).rows[0];
     if (!h) throw new NotFoundException('Sales order not found');
-    const lines = (await db.query(`SELECT l.id, l.line_no, l.product_id, p.sku, l.description, l.qty, l.uom_id, um.code AS uom, l.list_price, l.discount_pct, l.unit_price, l.amount, l.warehouse_id, l.promised_date, l.reservation_id, l.reserved_qty, l.delivered_qty, l.invoiced_qty, (l.qty - l.delivered_qty) AS open_qty
+    const lines = (await db.query(`SELECT l.id, l.line_no, l.product_id, p.sku, l.description, l.qty, l.uom_id, um.code AS uom, l.list_price, l.discount_pct, l.unit_price, l.amount, l.warehouse_id, l.promised_date, l.reservation_id, l.reserved_qty, l.delivered_qty, COALESCE((SELECT sum(CASE WHEN i.kind = 'credit_note' THEN -il.qty ELSE il.qty END) FROM sales_order_invoice_lines il JOIN sales_order_invoices i ON i.id = il.link_id JOIN ar_documents d ON d.id = i.document_id WHERE il.order_line_id = l.id AND d.status <> 'void' AND d.deleted_at IS NULL), 0) AS invoiced_qty, (l.qty - l.delivered_qty) AS open_qty
       FROM sales_order_lines l LEFT JOIN md_products p ON p.id = l.product_id LEFT JOIN md_uoms um ON um.id = l.uom_id WHERE l.order_id = $1 ORDER BY l.line_no`, [id])).rows;
-    return { ...h, lines };
+    return { ...h, lines, invoicing_status: invoicingStatus((lines as { qty: string; invoiced_qty: string }[]).map((l) => ({ qty: String(l.qty), invoicedQty: String(l.invoiced_qty) }))) };
   }
 
   private async writeLines(c: PoolClient, companyId: string, user: AuthUser, id: string, customerId: string, date: string, warehouseId: string | null, lines: SalesLineIn[]) {
