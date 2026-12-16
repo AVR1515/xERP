@@ -25,13 +25,15 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function Inventory() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'stock' | 'valuation' | 'lots' | 'moves' | 'transfers' | 'warehouses'>('stock');
-  const tabs = [['stock', 'inv.tab.stock'], ['valuation', 'inv.tab.valuation'], ['lots', 'inv.tab.lots'], ['moves', 'inv.tab.moves'], ['transfers', 'inv.tab.transfers'], ['warehouses', 'inv.tab.warehouses']] as const;
+  const [tab, setTab] = useState<'stock' | 'availability' | 'counts' | 'valuation' | 'lots' | 'moves' | 'transfers' | 'warehouses'>('stock');
+  const tabs = [['stock', 'inv.tab.stock'], ['availability', 'inv.tab.availability'], ['counts', 'inv.tab.counts'], ['valuation', 'inv.tab.valuation'], ['lots', 'inv.tab.lots'], ['moves', 'inv.tab.moves'], ['transfers', 'inv.tab.transfers'], ['warehouses', 'inv.tab.warehouses']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.inv')}</h1></div></div>
       <div className="tabs">{tabs.map(([id, k]) => <button key={id} className={`tab${tab === id ? ' active' : ''}`} onClick={() => setTab(id)}>{t(k)}</button>)}</div>
       {tab === 'stock' && <Stock />}
+      {tab === 'availability' && <Availability />}
+      {tab === 'counts' && <Counts />}
       {tab === 'valuation' && <Valuation />}
       {tab === 'lots' && <Lots />}
       {tab === 'moves' && <Moves />}
@@ -429,6 +431,135 @@ function LandedDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
       </div>
       {err && <p className="field-error" role="alert">{err}</p>}
       <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!sel.size || !f.amount} onClick={submit}>{t('inv.create')}</button></div>
+    </Modal>
+  );
+}
+
+interface Avail { product_id: string; sku: string; name: string; warehouse_id: string; warehouse_code: string; on_hand: string; quarantined_or_expired: string; reserved: string; available: string }
+interface Reservation { id: string; sku: string; product_name: string; warehouse_code: string; lot_no: string | null; qty: string; fulfilled_qty: string; remaining: string; status: string; reference: string | null; expires_on: string | null }
+
+function Availability() {
+  const { t } = useI18n();
+  const av = useInv<Avail[]>('inv-availability', '/api/v1/inv/availability');
+  const res = useInv<Reservation[]>('inv-reservations', '/api/v1/inv/reservations');
+  const [dlg, setDlg] = useState(false); const [error, setError] = useState<string | null>(null);
+  const refresh = useRefresh();
+  const act = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); await refresh(); } catch (e) { setError((e as Error).message); } };
+  const acols: Column<Avail>[] = [
+    { id: 'sku', header: 'SKU', value: (r) => r.sku }, { id: 'name', header: t('inv.col.product'), value: (r) => r.name }, { id: 'wh', header: t('inv.col.warehouse'), value: (r) => r.warehouse_code },
+    { id: 'oh', header: t('inv.card.onHand'), value: (r) => Number(r.on_hand), format: (r) => qty(r.on_hand), align: 'right' },
+    { id: 'blocked', header: t('inv.blocked'), value: (r) => Number(r.quarantined_or_expired), format: (r) => qty(r.quarantined_or_expired), align: 'right' },
+    { id: 'rs', header: t('inv.reserved'), value: (r) => Number(r.reserved), format: (r) => qty(r.reserved), align: 'right' },
+    { id: 'av', header: t('inv.available'), value: (r) => Number(r.available), format: (r) => qty(r.available), align: 'right', render: (r) => <strong className={Number(r.available) <= 0 ? 'neg' : ''}>{qty(r.available)}</strong> },
+  ];
+  const rcols: Column<Reservation>[] = [
+    { id: 'ref', header: t('inv.reference'), value: (r) => r.reference ?? '' }, { id: 'sku', header: t('inv.col.product'), value: (r) => `${r.sku} · ${r.product_name}` }, { id: 'wh', header: t('inv.col.warehouse'), value: (r) => r.warehouse_code },
+    { id: 'rem', header: t('inv.remaining'), value: (r) => Number(r.remaining), format: (r) => `${qty(r.remaining)} / ${qty(r.qty)}`, align: 'right' },
+    { id: 'exp', header: t('inv.expiresOn'), value: (r) => r.expires_on ?? '', format: (r) => d10(r.expires_on) },
+    { id: 'st', header: t('users.col.status'), value: (r) => r.status, render: (r) => <span className={`badge${r.status === 'active' ? ' badge-active' : ''}`}>{t(`inv.rstatus.${r.status}` as never)}</span> },
+    { id: 'act', header: '', value: () => '', render: (r) => (r.status === 'active' ? <button className="btn-link" onClick={() => act(() => request('POST', `/api/v1/inv/reservations/${r.id}/release`, {}))}>{t('inv.release')}</button> : null) },
+  ];
+  return (
+    <>
+      <section className="panel"><div className="panel-head"><h2>{t('inv.tab.availability')}</h2></div><DataTable rows={av.data ?? []} columns={acols} rowKey={(r) => `${r.product_id}-${r.warehouse_id}`} exportName="availability" pageSize={10} empty={t('inv.noStock')} /></section>
+      <div className="data-toolbar"><button className="btn btn-primary" onClick={() => setDlg(true)}>{t('inv.newReservation')}</button><button className="btn" onClick={() => act(() => request('POST', '/api/v1/inv/reservations/expire', {}))}>{t('inv.expireOld')}</button></div>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <section className="panel"><div className="panel-head"><h2>{t('inv.reservations')}</h2></div><DataTable rows={res.data ?? []} columns={rcols} rowKey={(r) => r.id} exportName="reservations" pageSize={10} empty={t('inv.noReservations')} /></section>
+      {dlg && <ReserveDialog onClose={() => setDlg(false)} onDone={() => { setDlg(false); void refresh(); }} />}
+    </>
+  );
+}
+
+function ReserveDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const whs = useInv<Warehouse[]>('inv-warehouses', '/api/v1/inv/warehouses');
+  const [f, setF] = useState({ product: '', wh: '', qty: '', ref: '', exp: '' }); const [err, setErr] = useState<string | null>(null);
+  const submit = async () => { setErr(null); try { await request('POST', '/api/v1/inv/reservations', { productId: f.product, warehouseId: f.wh, qty: f.qty, reference: f.ref || null, expiresOn: f.exp || null }); onDone(); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Modal title={t('inv.newReservation')} onClose={onClose}>
+      <ProductSelect value={f.product} onChange={(v) => setF({ ...f, product: v })} />
+      <SelectField label={t('inv.col.warehouse')} value={f.wh} onChange={(v) => setF({ ...f, wh: v })} options={[{ value: '', label: '—' }, ...(whs.data ?? []).filter((w) => !w.is_transit).map((w) => ({ value: w.id, label: `${w.code} · ${w.name}` }))]} />
+      <TextField label={t('inv.col.qty')} value={f.qty} onChange={(v) => setF({ ...f, qty: v })} />
+      <TextField label={t('inv.reference')} value={f.ref} onChange={(v) => setF({ ...f, ref: v })} />
+      <TextField label={t('inv.expiresOn')} type="date" value={f.exp} onChange={(v) => setF({ ...f, exp: v })} />
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!f.product || !f.wh || !f.qty} onClick={submit}>{t('inv.create')}</button></div>
+    </Modal>
+  );
+}
+
+interface CountRow { id: string; number: string; kind: string; status: string; warehouse_code: string; count_date: string; blind: boolean; line_count: number; counted_count: number }
+interface CountLine { id: string; sku: string; product_name: string; lot_no: string | null; location_code: string; system_qty: string | null; counted_qty: string | null; variance: string | null; variance_value: string | null }
+interface CountDetail extends CountRow { lines: CountLine[]; total_variance_value: string | null }
+interface CycleRow { product_id: string; sku: string; name: string; abc: string; value: string; last_counted: string | null; days_since: number | null; due: boolean }
+
+function Counts() {
+  const { t } = useI18n();
+  const list = useInv<CountRow[]>('inv-counts', '/api/v1/inv/counts');
+  const [open, setOpen] = useState<string | null>(null); const [dlg, setDlg] = useState(false);
+  const cols: Column<CountRow>[] = [
+    { id: 'no', header: t('gl.col.number'), value: (r) => r.number, render: (r) => <button className="btn-link" onClick={() => setOpen(r.id)}>{r.number}</button> },
+    { id: 'kind', header: t('inv.col.type'), value: (r) => r.kind, format: (r) => t(`inv.ckind.${r.kind}` as never) },
+    { id: 'wh', header: t('inv.col.warehouse'), value: (r) => r.warehouse_code }, { id: 'date', header: t('gl.col.date'), value: (r) => d10(r.count_date) },
+    { id: 'prog', header: t('inv.progress'), value: (r) => r.counted_count, format: (r) => `${r.counted_count} / ${r.line_count}`, align: 'right' },
+    { id: 'st', header: t('users.col.status'), value: (r) => r.status, render: (r) => <span className={`badge${r.status === 'posted' ? ' badge-active' : ''}`}>{t(`inv.cstatus.${r.status}` as never)}</span> },
+  ];
+  return (
+    <>
+      <div className="data-toolbar"><button className="btn btn-primary" onClick={() => setDlg(true)}>{t('inv.newCount')}</button></div>
+      <section className="panel"><DataTable rows={list.data ?? []} columns={cols} rowKey={(r) => r.id} exportName="counts" pageSize={10} empty={t('inv.noCounts')} /></section>
+      {open && <CountDialog id={open} onClose={() => setOpen(null)} />}
+      {dlg && <NewCountDialog onClose={() => setDlg(false)} onDone={(id) => { setDlg(false); setOpen(id); }} />}
+    </>
+  );
+}
+
+function NewCountDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
+  const { t } = useI18n();
+  const refresh = useRefresh();
+  const whs = useInv<Warehouse[]>('inv-warehouses', '/api/v1/inv/warehouses');
+  const [wh, setWh] = useState(''); const [kind, setKind] = useState('full'); const [blind, setBlind] = useState(false); const [sel, setSel] = useState<Set<string>>(new Set()); const [err, setErr] = useState<string | null>(null);
+  const cyc = useQuery({ queryKey: ['inv-cycle', wh], enabled: !!wh && kind === 'cycle', queryFn: () => request<CycleRow[]>('GET', `/api/v1/inv/counts/cycle-suggestions?warehouseId=${wh}`) });
+  const submit = async () => { setErr(null); try { const c = await request<{ id: string }>('POST', '/api/v1/inv/counts', { kind, warehouseId: wh, blind, productIds: kind === 'cycle' ? [...sel] : undefined }); await refresh(); onDone(c.id); } catch (e) { setErr((e as Error).message); } };
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <Modal title={t('inv.newCount')} onClose={onClose}>
+      <SelectField label={t('inv.col.warehouse')} value={wh} onChange={setWh} options={[{ value: '', label: '—' }, ...(whs.data ?? []).filter((w) => !w.is_transit).map((w) => ({ value: w.id, label: `${w.code} · ${w.name}` }))]} />
+      <SelectField label={t('inv.col.type')} value={kind} onChange={setKind} options={['full', 'cycle'].map((k) => ({ value: k, label: t(`inv.ckind.${k}` as never) }))} />
+      <CheckField label={t('inv.blind')} checked={blind} onChange={setBlind} />
+      {kind === 'cycle' && (
+        <div style={{ maxHeight: 220, overflow: 'auto' }}>
+          {(cyc.data ?? []).map((r) => <label key={r.product_id} className="check" style={{ display: 'flex', gap: 8 }}><input type="checkbox" checked={sel.has(r.product_id)} onChange={() => toggle(r.product_id)} /> <span className="badge">{r.abc}</span> {r.sku} · {r.name} · {r.last_counted ? d10(r.last_counted) : t('inv.neverCounted')} {r.due && <strong>· {t('inv.due')}</strong>}</label>)}
+        </div>
+      )}
+      {err && <p className="field-error" role="alert">{err}</p>}
+      <div className="row form-actions"><button className="btn" onClick={onClose}>{t('data.cancel')}</button><button className="btn btn-primary" disabled={!wh || (kind === 'cycle' && !sel.size)} onClick={submit}>{t('inv.create')}</button></div>
+    </Modal>
+  );
+}
+
+function CountDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const qc = useQueryClient(); const refresh = useRefresh();
+  const q = useQuery({ queryKey: ['inv-count', id], queryFn: () => request<CountDetail>('GET', `/api/v1/inv/counts/${id}`) });
+  const [vals, setVals] = useState<Record<string, string>>({}); const [err, setErr] = useState<string | null>(null);
+  const d = q.data; const open = d?.status === 'counting';
+  const run = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); await qc.invalidateQueries({ queryKey: ['inv-count', id] }); await refresh(); } catch (e) { setErr((e as Error).message); } };
+  const save = () => run(async () => { const lines = Object.entries(vals).map(([lineId, v]) => ({ lineId, countedQty: v === '' ? null : v })); if (lines.length) await request('PUT', `/api/v1/inv/counts/${id}/lines`, { lines }); setVals({}); });
+  return (
+    <Modal title={d ? `${d.number} · ${d.warehouse_code}` : t('inv.tab.counts')} onClose={onClose}>
+      {d && (
+        <>
+          <table className="table"><thead><tr><th>SKU</th><th>{t('inv.col.lot')}</th><th>{t('inv.col.location')}</th><th style={{ textAlign: 'right' }}>{t('inv.system')}</th><th style={{ textAlign: 'right' }}>{t('inv.counted')}</th><th style={{ textAlign: 'right' }}>{t('inv.variance')}</th><th style={{ textAlign: 'right' }}>{t('inv.value')}</th></tr></thead>
+            <tbody>{d.lines.map((l) => (
+              <tr key={l.id}><td>{l.sku}</td><td>{l.lot_no ?? '—'}</td><td>{l.location_code}</td><td style={{ textAlign: 'right' }}>{l.system_qty === null ? '•••' : qty(l.system_qty)}</td>
+                <td style={{ textAlign: 'right' }}>{open ? <input aria-label={`${l.sku} counted`} style={{ width: 90, textAlign: 'right' }} value={vals[l.id] ?? (l.counted_qty === null ? '' : String(Number(l.counted_qty)))} onChange={(e) => setVals({ ...vals, [l.id]: e.target.value })} /> : l.counted_qty === null ? '—' : qty(l.counted_qty)}</td>
+                <td style={{ textAlign: 'right' }} className={Number(l.variance) < 0 ? 'neg' : ''}>{l.variance === null ? '—' : qty(l.variance)}</td><td style={{ textAlign: 'right' }}>{l.variance_value === null ? '—' : money(l.variance_value)}</td></tr>))}</tbody></table>
+          {d.total_variance_value !== null && <p><strong>{t('inv.totalVariance')}: {money(d.total_variance_value)}</strong></p>}
+          {err && <p className="field-error" role="alert">{err}</p>}
+          {open && <div className="row form-actions"><button className="btn" onClick={() => run(() => request('POST', `/api/v1/inv/counts/${id}/cancel`, {}))}>{t('inv.cancel')}</button><button className="btn" onClick={save}>{t('inv.save')}</button><button className="btn btn-primary" onClick={() => run(async () => { await save(); await request('POST', `/api/v1/inv/counts/${id}/post`, { skipUncounted: true }); })}>{t('inv.postCount')}</button></div>}
+        </>
+      )}
     </Modal>
   );
 }

@@ -34,3 +34,13 @@
 - Reportes: `GET /inv/valuation` (valor total y por producto), `/valuation/:id/layers`, `/valuation/entries`.
 - Permisos: `inv.valuation.read/manage`, `inv.landed.manage`. El stock previo a T5.3 se migra con valor cero (capa de apertura) hasta que se revalúe.
 - Limitaciones: costos en moneda base; sin costeo por lote; el promedio reparte landed con la mecánica de capas (aproximación documentada).
+
+## T5.4 — Disponibilidad, reservas y conteos (`modules/inv/availability.service.ts`, `counts.service.ts`, pestañas «Disponibilidad» y «Conteos»)
+
+- **Disponibilidad** (`GET /inv/availability`): por producto y almacén: existencia, parte bloqueada (lotes en cuarentena o vencidos), reservado y **disponible para prometer** = utilizable − reservado. El stock en tránsito no cuenta.
+- **Reservas** (`/inv/reservations`): por producto y almacén (opcionalmente un lote), con origen (`sourceType/sourceId`: pedido de venta, orden de producción…), referencia y vencimiento. Reservar más de lo disponible se rechaza; un bloqueo asesor por producto/almacén evita carreras. Se pueden **liberar** (total o parcial), **cumplir** (`/fulfill` emite el `ISSUE` y consume la reserva en la misma transacción) y **vencer** (`/expire`; las vencidas dejan de contar de inmediato).
+- **Protección del stock reservado**: una salida o transferencia que deje la existencia del almacén por debajo de lo reservado se rechaza; los ajustes (realidad física) no se bloquean.
+- **Conteos** (`/inv/counts`): completo (almacén/ubicación) o **cíclico** (productos elegidos). Al crear se toma una **foto** de las existencias (se excluyen productos con serie); se capturan cantidades (`PUT lines`), se pueden añadir hallazgos (`POST lines`), y hay modo **ciego** (oculta cantidades del sistema mientras se cuenta). La diferencia se valora al costo vigente.
+- **Contabilización** (`POST /post`, permiso `inv.counts.post` separado de `inv.counts.manage`): un `ADJUSTMENT` por línea con diferencia = contado − foto, de modo que los movimientos ocurridos durante el conteo se conservan; exige todas las líneas contadas salvo `skipUncounted`. Cada ajuste pasa por la valoración (T5.3) y queda enlazado a la línea.
+- **Plan cíclico** (`GET /inv/counts/cycle-suggestions`): clasificación **ABC** por valor (80 % A, 15 % B, resto C) y frecuencia 30/90/180 días según la fecha del último conteo contabilizado.
+- Permisos: `inv.reservations.read/manage`, `inv.counts.read/manage/post`.

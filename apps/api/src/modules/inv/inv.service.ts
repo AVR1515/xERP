@@ -16,7 +16,7 @@ const dup = (e: unknown, msg: string): never => { if ((e as { code?: string }).c
 export interface LotSpec { lotId?: string | null; lotNo?: string | null; expiryDate?: string | null; mfgDate?: string | null }
 export interface MoveLineIn extends LotSpec { unitCost?: string | null; productId: string; variantId?: string | null; locationId: string; qty: string; uomId?: string | null; serials?: string[] | null }
 export interface MoveIn { movementType: string; date: string; memo?: string | null; sourceType?: string | null; sourceId?: string | null; lines: MoveLineIn[] }
-interface Posted { unitCost?: string | null; productId: string; variantId: string | null; locationId: string; qty: string; lot?: LotSpec; serialNos?: string[] | null; lotId?: string | null; serialIds?: string[] | null }
+export interface Posted { unitCost?: string | null; productId: string; variantId: string | null; locationId: string; qty: string; lot?: LotSpec; serialNos?: string[] | null; lotId?: string | null; serialIds?: string[] | null }
 interface Cfg { tracking: Tracking; requiresExpiry: boolean; shelfLifeDays: number | null }
 
 @Injectable()
@@ -132,13 +132,13 @@ export class InvService {
 
   // ---- stock ledger ---------------------------------------------------------------------
   /** Posts ledger rows and updates levels atomically inside the caller's transaction. */
-  private async applyMoves(c: PoolClient, companyId: string, user: AuthUser | null, typeCode: string, date: string, memo: string | null, src: { type?: string | null; id?: string | null }, rows: Posted[], allowTransit: boolean) {
+  async applyMoves(c: PoolClient, companyId: string, user: AuthUser | null, typeCode: string, date: string, memo: string | null, src: { type?: string | null; id?: string | null }, rows: Posted[], allowTransit: boolean) {
     const type = (await c.query('SELECT id, direction FROM inv_movement_types WHERE company_id = $1 AND code = $2', [companyId, typeCode])).rows[0];
     if (!type) throw new NotFoundException('Movement type not found');
     const ids: string[] = [];
     const cfgs = new Map<string, Cfg>();
     for (const r of rows) {
-      const loc = (await c.query(`SELECT l.status, l.is_storable, l.kind, w.status AS wh_status, w.allow_negative, w.is_transit FROM inv_locations l JOIN inv_warehouses w ON w.id = l.warehouse_id
+      const loc = (await c.query(`SELECT l.warehouse_id, l.status, l.is_storable, l.kind, w.status AS wh_status, w.allow_negative, w.is_transit FROM inv_locations l JOIN inv_warehouses w ON w.id = l.warehouse_id
         WHERE l.id = $1 AND l.company_id = $2 AND l.deleted_at IS NULL AND w.deleted_at IS NULL`, [r.locationId, companyId])).rows[0];
       if (!loc) throw new NotFoundException('Location not found');
       if (loc.is_transit && !allowTransit) throw new BadRequestException('Stock in transit can only be moved by transfers');
@@ -149,6 +149,7 @@ export class InvService {
         ON CONFLICT (company_id, product_id, (COALESCE(variant_id, '00000000-0000-0000-0000-000000000000'::uuid)), (COALESCE(lot_id, '00000000-0000-0000-0000-000000000000'::uuid)), location_id) DO UPDATE SET qty = inv_stock_levels.qty + EXCLUDED.qty, updated_at = now() RETURNING qty`,
         [companyId, r.productId, r.variantId, tr.lotId, r.locationId, r.qty])).rows[0];
       if (new Decimal(lvl.qty).lt(0) && !loc.allow_negative) throw new ConflictException(`Insufficient stock: this movement would leave ${new Decimal(lvl.qty).toFixed()} on hand`);
+      if (new Decimal(r.qty).lt(0) && !loc.is_transit && (type.direction === 'out' || type.direction === 'transfer')) await this.assertUnreserved(c, companyId, r.productId, loc.warehouse_id);
       const id = uuidv7();
       await c.query(`INSERT INTO inv_stock_moves (id, company_id, movement_type_id, product_id, variant_id, location_id, qty, move_date, source_type, source_id, memo, created_by, lot_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [id, companyId, type.id, r.productId, r.variantId, r.locationId, r.qty, date, src.type ?? null, src.id ?? null, memo, user?.id ?? null, tr.lotId]);
@@ -162,6 +163,14 @@ export class InvService {
     return ids;
   }
 
+
+  /** Stock promised to open reservations cannot leave the warehouse through issues or transfers. */
+  private async assertUnreserved(c: PoolClient, companyId: string, productId: string, warehouseId: string) {
+    const r = (await c.query(`SELECT
+        COALESCE((SELECT sum(qty - fulfilled_qty) FROM inv_reservations WHERE company_id = $1 AND product_id = $2 AND warehouse_id = $3 AND status = 'active' AND (expires_on IS NULL OR expires_on >= CURRENT_DATE)), 0) AS reserved,
+        COALESCE((SELECT sum(sl.qty) FROM inv_stock_levels sl JOIN inv_locations l ON l.id = sl.location_id WHERE sl.company_id = $1 AND sl.product_id = $2 AND l.warehouse_id = $3), 0) AS on_hand`, [companyId, productId, warehouseId])).rows[0];
+    if (new Decimal(r.reserved).gt(0) && new Decimal(r.on_hand).lt(r.reserved)) throw new ConflictException(`Insufficient unreserved stock: ${new Decimal(r.reserved).toFixed()} reserved, ${new Decimal(r.on_hand).toFixed()} would remain on hand`);
+  }
 
   private async trackingCfg(c: PoolClient | Pool, companyId: string, productId: string, cache: Map<string, Cfg>): Promise<Cfg> {
     let g = cache.get(productId);
