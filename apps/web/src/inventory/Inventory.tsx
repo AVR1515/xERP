@@ -43,8 +43,8 @@ export function Inventory() {
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return <div className="modal-backdrop" role="dialog" aria-label={title}><div className="modal"><div className="panel-head"><h2>{title}</h2><button className="btn-link" onClick={onClose} aria-label="close">✕</button></div><div style={{ padding: 16 }}>{children}</div></div></div>;
+function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  return <div className="modal-backdrop" role="dialog" aria-label={title}><div className="modal" style={wide ? { width: 'min(960px, 96vw)', maxWidth: 'none' } : undefined}><div className="panel-head"><h2>{title}</h2><button className="btn-link" onClick={onClose} aria-label="close">✕</button></div><div style={{ padding: 16 }}>{children}</div></div></div>;
 }
 
 function useInv<T>(key: string, path: string) {
@@ -547,7 +547,7 @@ function CountDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const run = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); await qc.invalidateQueries({ queryKey: ['inv-count', id] }); await refresh(); } catch (e) { setErr((e as Error).message); } };
   const save = () => run(async () => { const lines = Object.entries(vals).map(([lineId, v]) => ({ lineId, countedQty: v === '' ? null : v })); if (lines.length) await request('PUT', `/api/v1/inv/counts/${id}/lines`, { lines }); setVals({}); });
   return (
-    <Modal title={d ? `${d.number} · ${d.warehouse_code}` : t('inv.tab.counts')} onClose={onClose}>
+    <Modal wide title={d ? `${d.number} · ${d.warehouse_code}` : t('inv.tab.counts')} onClose={onClose}>
       {d && (
         <>
           <table className="table"><thead><tr><th>SKU</th><th>{t('inv.col.lot')}</th><th>{t('inv.col.location')}</th><th style={{ textAlign: 'right' }}>{t('inv.system')}</th><th style={{ textAlign: 'right' }}>{t('inv.counted')}</th><th style={{ textAlign: 'right' }}>{t('inv.variance')}</th><th style={{ textAlign: 'right' }}>{t('inv.value')}</th></tr></thead>
