@@ -1,0 +1,36 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Req, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { z } from 'zod';
+import { parse } from '../../common/validate';
+import type { AuthedRequest } from '../iam/auth.guard';
+import { CompanyScoped, RequirePermission } from '../iam/permissions';
+import { definitionSchema } from './report-rules';
+import { ReportsService } from './reports.service';
+
+const uuid = z.string().uuid();
+const meta = { name: z.string().trim().min(1).max(120), description: z.string().max(500).nullable().optional(), shared: z.boolean().optional() };
+const exportBody = z.object({ format: z.enum(['csv', 'xlsx', 'pdf']), title: z.string().trim().max(120).optional(), definition: definitionSchema.optional(), reportId: uuid.optional() }).refine((v) => !!v.definition !== !!v.reportId, 'Send either a definition or a reportId');
+
+@ApiTags('reports')
+@ApiBearerAuth()
+@Controller('reports')
+export class ReportsController {
+  constructor(private readonly s: ReportsService) {}
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Get('datasets') datasets(@Req() r: AuthedRequest) { return this.s.datasets(r.user!); }
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Get('presets') presets(@Req() r: AuthedRequest) { return this.s.presets(r.user!); }
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Post('run') run(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.run(r.companyId!, r.user!, parse(definitionSchema, b)); }
+  @CompanyScoped() @RequirePermission('rpt.reports.export') @Post('export') async export(@Req() r: AuthedRequest, @Res() res: Response, @Body() b: unknown) {
+    const p = parse(exportBody, b);
+    const saved = p.reportId ? await this.s.get(r.companyId!, r.user!, p.reportId) : null;
+    const def = saved ? definitionSchema.parse(saved.definition) : p.definition!;
+    const f = await this.s.export(r.companyId!, r.user!, def, p.format, p.title ?? saved?.name ?? 'Report');
+    res.setHeader('Content-Type', f.type); res.setHeader('Content-Disposition', `attachment; filename="${f.filename}"`); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Report-Truncated', String(f.truncated)); res.send(f.body);
+  }
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Get('saved') list(@Req() r: AuthedRequest) { return this.s.list(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Get('saved/:id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Post('saved/:id/run') async runSaved(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { const x = await this.s.get(r.companyId!, r.user!, id); return this.s.run(r.companyId!, r.user!, definitionSchema.parse(x.definition)); }
+  @CompanyScoped() @RequirePermission('rpt.reports.manage') @Post('saved') create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(z.object({ ...meta, definition: definitionSchema }), b)); }
+  @CompanyScoped() @RequirePermission('rpt.reports.manage') @Put('saved/:id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(z.object({ name: meta.name.optional(), description: meta.description, shared: meta.shared, definition: definitionSchema.optional(), version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('rpt.reports.manage') @Delete('saved/:id') remove(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.remove(r.companyId!, r.user!, id); }
+}

@@ -171,7 +171,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - **Hito:** ciclo completo compra–almacén–venta–cobro contabilizado = **MVP comercial**.
 
 ### FASE 8 — Reportes, analítica base y documentos
-- [ ] **T8.1** Motor de reportes (definición declarativa, filtros, agrupación, totales, exportar PDF/Excel/CSV). · needs: Fase 3
+- [x] **T8.1** Motor de reportes (definición declarativa, filtros, agrupación, totales, exportar PDF/Excel/CSV). · needs: Fase 3
 - [ ] **T8.2** Dashboards por rol y KPIs financieros/operativos configurables. · needs: T8.1
 - [ ] **T8.3** Reportes programados por correo y bandeja de reportes. · needs: T8.1
 - [ ] **T8.4** Diseñador visual de plantillas de documentos. · needs: T4.8

@@ -50,6 +50,18 @@ export async function requestBlob(method: string, path: string, body?: Blob): Pr
   return res;
 }
 
+/** POSTs JSON and returns the file the server answers with (report exports), as a blob plus its suggested file name. */
+export async function requestDownload(path: string, body: unknown): Promise<{ blob: Blob; filename: string; truncated: boolean }> {
+  if (access && accessExpiresAt - Date.now() < 30_000) await refresh();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (access) headers.Authorization = `Bearer ${access}`;
+  if (state.companyId) headers['X-Company-Id'] = state.companyId;
+  const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!res.ok) { let m = res.statusText; try { m = [(await res.json())?.error?.message].flat().join(', ') || m; } catch { /* not JSON */ } throw new ApiError(res.status, m); }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'report';
+  return { blob: await res.blob(), filename: name, truncated: res.headers.get('X-Report-Truncated') === 'true' };
+}
+
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (access && accessExpiresAt - Date.now() < 30_000) await refresh();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
