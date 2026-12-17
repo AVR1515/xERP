@@ -26,7 +26,7 @@ function Inbox({ onError }: { onError: (m: string | null) => void }) {
     <section className="panel" style={{ padding: 16 }}>
       {!inbox.data?.length && <p className="muted">{t('rd.inboxEmpty')}</p>}
       {!!inbox.data?.length && (
-        <table className="data-table"><thead><tr><th>{t('rd.report')}</th><th>{t('rd.generated')}</th><th>{t('rd.format')}</th><th style={{ textAlign: 'right' }}>{t('rd.rows')}</th><th style={{ textAlign: 'right' }}>{t('rd.size')}</th><th /></tr></thead>
+        <table className="data-table" style={{ width: "100%" }}><thead><tr><th>{t('rd.report')}</th><th>{t('rd.generated')}</th><th>{t('rd.format')}</th><th style={{ textAlign: 'right' }}>{t('rd.rows')}</th><th style={{ textAlign: 'right' }}>{t('rd.size')}</th><th /></tr></thead>
           <tbody>{inbox.data.map((i) => (
             <tr key={i.id} style={{ fontWeight: i.read_at ? 400 : 600 }}>
               <td><button className="btn-link" onClick={() => void open(i)}>{i.title}</button>{i.truncated && <span className="muted"> ({t('rd.truncated')})</span>}</td>
@@ -52,12 +52,12 @@ function Schedules({ onError }: { onError: (m: string | null) => void }) {
   const act = async (fn: () => Promise<unknown>) => { onError(null); setMsg(null); try { await fn(); refresh(); } catch (e) { onError((e as Error).message); } };
   const when = (s: Sched) => `${t(freqKey(s.frequency))}${s.frequency === 'weekly' ? ` · ${t(dayKey(s.weekday))}` : s.frequency === 'monthly' ? ` · ${s.month_day}` : ''} · ${String(s.hour_utc).padStart(2, '0')}:00 UTC`;
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr)', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: "minmax(0,3fr) minmax(0,1fr)", gap: 16 }}>
       <section className="panel" style={{ padding: 16 }}>
         {msg && <div className="alert">{msg}</div>}
         {!list.data?.length && <p className="muted">{t('rd.schedEmpty')}</p>}
         {!!list.data?.length && (
-          <table className="data-table"><thead><tr><th>{t('rd.name')}</th><th>{t('rd.when')}</th><th>{t('rd.deliver')}</th><th>{t('rd.next')}</th><th>{t('rd.last')}</th><th /></tr></thead>
+          <table className="data-table" style={{ width: "100%" }}><thead><tr><th>{t('rd.name')}</th><th>{t('rd.when')}</th><th>{t('rd.deliver')}</th><th>{t('rd.next')}</th><th>{t('rd.last')}</th><th /></tr></thead>
             <tbody>{list.data.map((s) => (
               <tr key={s.id} style={{ opacity: s.enabled ? 1 : 0.55 }}>
                 <td><button className="btn-link" onClick={() => edit(s)}>{s.name}</button><div className="muted" style={{ fontSize: 12 }}>{s.report_name} · {s.format.toUpperCase()}</div></td>
