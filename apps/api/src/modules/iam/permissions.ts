@@ -127,6 +127,8 @@ export const PERMISSIONS = [
   { code: 'rpt.dashboards.view', description: 'View the dashboards assigned to you' },
   { code: 'rpt.dashboards.manage', description: 'Create and edit dashboards and assign them to roles' },
   { code: 'rpt.dashboards.admin', description: 'Edit and delete dashboards of other users' },
+  { code: 'rpt.schedules.manage', description: 'Schedule reports for e-mail and inbox delivery' },
+  { code: 'rpt.schedules.admin', description: 'Manage other users\' report schedules' },
   { code: 'sales.portal.manage', description: 'Link users to customers for the customer portal' },
   { code: 'sales.portal.use', description: 'Use the customer portal: catalog, orders, shipments and invoices of the own customer' },
   { code: 'pos.sales.create', description: 'Ring up point-of-sale sales and sync offline sales' },

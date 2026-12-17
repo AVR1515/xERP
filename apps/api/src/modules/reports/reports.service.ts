@@ -58,9 +58,9 @@ export class ReportsService {
     const data: ReportData = { title, columns: r.columns as ReportData['columns'], rows: r.rows, totals: r.totals, generatedAt: r.generatedAt };
     await this.audit.record({ entity: 'report', entityId: companyId, action: 'export', after: { dataset: def.dataset, format, rows: r.rowCount, title }, companyId, actor: this.who(user) });
     const base = title.replace(/[^\w.-]+/g, '_').slice(0, 60) || 'report';
-    if (format === 'csv') return { body: Buffer.from(toCsv(data), 'utf8'), type: 'text/csv; charset=utf-8', filename: `${base}.csv`, truncated: r.truncated };
-    if (format === 'xlsx') return { body: Buffer.from(toXlsx(data)), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: `${base}.xlsx`, truncated: r.truncated };
-    return { body: Buffer.from(toPdf(data)), type: 'application/pdf', filename: `${base}.pdf`, truncated: r.truncated };
+    if (format === 'csv') return { body: Buffer.from(toCsv(data), 'utf8'), type: 'text/csv; charset=utf-8', filename: `${base}.csv`, truncated: r.truncated, rowCount: r.rowCount };
+    if (format === 'xlsx') return { body: Buffer.from(toXlsx(data)), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: `${base}.xlsx`, truncated: r.truncated, rowCount: r.rowCount };
+    return { body: Buffer.from(toPdf(data)), type: 'application/pdf', filename: `${base}.pdf`, truncated: r.truncated, rowCount: r.rowCount };
   }
 
   // ---- saved reports ----------------------------------------------------------------------------

@@ -8,6 +8,8 @@ import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { definitionSchema } from './report-rules';
 import { DashboardsService } from './dashboards.service';
 import { ReportsService } from './reports.service';
+import { SchedulesService } from './schedules.service';
+import { scheduleSchema } from './schedule-rules';
 
 const uuid = z.string().uuid();
 const meta = { name: z.string().trim().min(1).max(120), description: z.string().max(500).nullable().optional(), shared: z.boolean().optional() };
@@ -51,4 +53,25 @@ export class DashboardsController {
   @CompanyScoped() @RequirePermission('rpt.dashboards.manage') @Post('presets/:presetId') install(@Req() r: AuthedRequest, @Param('presetId') presetId: string, @Body() b: unknown) { return this.s.install(r.companyId!, r.user!, presetId, parse(z.object({ roleIds: z.array(uuid).max(50).optional() }), b ?? {}).roleIds); }
   @CompanyScoped() @RequirePermission('rpt.dashboards.manage') @Put(':id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(z.object({ name: dashMeta.name.optional(), description: dashMeta.description, shared: dashMeta.shared, roleIds: dashMeta.roleIds, position: dashMeta.position, widgets: z.array(z.unknown()).max(24).optional(), version: z.number().int() }), b)); }
   @CompanyScoped() @RequirePermission('rpt.dashboards.manage') @Delete(':id') remove(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.remove(r.companyId!, r.user!, id); }
+}
+
+@ApiTags('reports') @ApiBearerAuth() @Controller('reports/schedules')
+export class SchedulesController {
+  constructor(private readonly s: SchedulesService) {}
+  @CompanyScoped() @RequirePermission('rpt.schedules.manage') @Get() list(@Req() r: AuthedRequest) { return this.s.list(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('rpt.schedules.manage') @Post() create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(scheduleSchema, b)); }
+  @CompanyScoped() @RequirePermission('rpt.schedules.manage') @Put(':id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { const p = parse(scheduleSchema.and(z.object({ version: z.number().int() })), b); return this.s.update(r.companyId!, r.user!, id, p); }
+  @CompanyScoped() @RequirePermission('rpt.schedules.manage') @Delete(':id') remove(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.remove(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('rpt.schedules.manage') @Post(':id/run') run(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.runNow(r.companyId!, r.user!, id); }
+}
+
+@ApiTags('reports') @ApiBearerAuth() @Controller('reports/inbox')
+export class ReportInboxController {
+  constructor(private readonly s: SchedulesService) {}
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Get() list(@Req() r: AuthedRequest) { return this.s.inbox(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Get(':id/download') async download(@Req() r: AuthedRequest, @Res() res: Response, @Param('id', ParseUUIDPipe) id: string) {
+    const f = await this.s.download(r.companyId!, r.user!, id);
+    res.setHeader('Content-Type', f.type); res.setHeader('Content-Disposition', `attachment; filename="${f.filename}"`); res.setHeader('X-Content-Type-Options', 'nosniff'); res.send(f.body);
+  }
+  @CompanyScoped() @RequirePermission('rpt.reports.run') @Delete(':id') remove(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.removeInbox(r.companyId!, r.user!, id); }
 }

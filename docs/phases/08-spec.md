@@ -20,3 +20,14 @@
 - **Predefinidos** (`POST dashboards/presets/:id`): Finanzas, Ventas e Inventario (KPIs, gráficos y tablas), instalables con roles asignados; no se duplican (409).
 - **UI** («Tableros», atajo `g`): selector de tableros, tarjetas KPI con variación, gráficos SVG sin dependencias, tablas, instalar predefinidos y asignar roles.
 - Permisos: `rpt.dashboards.view/manage/admin`. **Pruebas**: `dashboards.test.ts` (8: periodos, deltas, validación de widgets, predefinidos, visibilidad por rol, widgets prohibidos, multiempresa, bloqueo optimista).
+
+## T8.3 — Reportes programados por correo y bandeja de reportes (`modules/reports/schedules.*`, UI `apps/web/src/reports/ReportDelivery.tsx`)
+
+- **Programación** (`rpt_schedules`, migración 0046): sobre un reporte guardado (T8.1) con frecuencia diaria, semanal (día de la semana) o mensual (día 1–28), hora en UTC, formato CSV/Excel/PDF, hasta 20 destinatarios de correo (validados; sin saltos de línea) y/o copia en la bandeja del dueño. El próximo disparo (`nextRun`, puro y probado) es siempre estrictamente posterior al actual; así un reporte mensual nunca cae en un día inexistente.
+- **Ejecución**: un temporizador (cada 60 s, desactivado en tests) llama a `runDue`, que reclama cada programación vencida con `FOR UPDATE SKIP LOCKED` (varias instancias no duplican envíos), la ejecuta y calcula el siguiente turno. Los fallos no se reintentan en bucle: quedan en `last_status/last_error` y la programación sigue con su próximo turno. «Ejecutar ahora» entrega sin mover el calendario.
+- **Seguridad**: el reporte corre **como el dueño de la programación y con sus permisos actuales** (se recargan al ejecutar); si pierde el permiso del conjunto de datos, está inactivo o el reporte deja de ser visible, se registra el error y no se entrega nada. Solo el dueño (o `rpt.schedules.admin`) edita/elimina; bloqueo optimista por versión. Crear/editar/borrar y cada exportación quedan en auditoría.
+- **Correo**: el *outbox* de plataforma ahora admite un adjunto (`platform_email_outbox.attachment*`); se envía con SMTP y, una vez enviado, la copia binaria se borra del outbox. Los reintentos con *backoff* existentes se mantienen.
+- **Bandeja** (`rpt_inbox`): copia del archivo generado, privada de cada usuario (404 para otros), con marca de leído al descargar, eliminación manual y retención de 90 días.
+- **UI** («Bandeja y programación de reportes», atajo `m`): pestañas Bandeja y Programaciones (crear/editar, pausar, ejecutar ahora, último estado).
+- Permisos: `rpt.schedules.manage/admin` (la bandeja usa `rpt.reports.run`). **Pruebas**: `schedules.test.ts` (5: cálculo de turnos, validación, API, entrega con adjunto, permisos perdidos).
+- Límites: horas en UTC (sin zona horaria por usuario); los archivos de la bandeja se guardan en la base de datos (tope práctico: 10 000 filas por reporte).

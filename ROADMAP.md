@@ -173,7 +173,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 ### FASE 8 — Reportes, analítica base y documentos
 - [x] **T8.1** Motor de reportes (definición declarativa, filtros, agrupación, totales, exportar PDF/Excel/CSV). · needs: Fase 3
 - [x] **T8.2** Dashboards por rol y KPIs financieros/operativos configurables. · needs: T8.1
-- [ ] **T8.3** Reportes programados por correo y bandeja de reportes. · needs: T8.1
+- [x] **T8.3** Reportes programados por correo y bandeja de reportes. · needs: T8.1
 - [ ] **T8.4** Diseñador visual de plantillas de documentos. · needs: T4.8
 
 ### FASE 9 — Capital humano y nómina (`hcm`)

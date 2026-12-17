@@ -217,9 +217,9 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
 
   // ---- email outbox (SMTP) ------------------------------------------------------
 
-  async queueEmail(to: string, subject: string, text: string) {
+  async queueEmail(to: string, subject: string, text: string, attachment?: { filename: string; contentType: string; content: Buffer }) {
     const id = uuidv7();
-    await this.pool.query('INSERT INTO platform_email_outbox (id, to_email, subject, body_text) VALUES ($1,$2,$3,$4)', [id, to, subject.replace(/[\r\n]+/g, ' ').slice(0, 300), text]);
+    await this.pool.query('INSERT INTO platform_email_outbox (id, to_email, subject, body_text, attachment_name, attachment_type, attachment) VALUES ($1,$2,$3,$4,$5,$6,$7)', [id, to, subject.replace(/[\r\n]+/g, ' ').slice(0, 300), text, attachment ? safeFilename(attachment.filename) : null, attachment?.contentType ?? null, attachment?.content ?? null]);
     return id;
   }
 
@@ -228,11 +228,11 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     if (!transport) return { sent: 0, failed: 0 };
     let sent = 0, failed = 0;
     const due = (await this.pool.query(
-      `SELECT id, to_email, subject, body_text, attempts FROM platform_email_outbox WHERE status = 'pending' AND next_attempt_at <= now() ORDER BY created_at LIMIT 50 FOR UPDATE SKIP LOCKED`)).rows;
+      `SELECT id, to_email, subject, body_text, attempts, attachment_name, attachment_type, attachment FROM platform_email_outbox WHERE status = 'pending' AND next_attempt_at <= now() ORDER BY created_at LIMIT 50 FOR UPDATE SKIP LOCKED`)).rows;
     for (const m of due) {
       try {
-        await transport.sendMail({ from: this.config.MAIL_FROM, to: m.to_email, subject: m.subject, text: m.body_text });
-        await this.pool.query(`UPDATE platform_email_outbox SET status = 'sent', sent_at = now(), attempts = attempts + 1, last_error = NULL WHERE id = $1`, [m.id]);
+        await transport.sendMail({ from: this.config.MAIL_FROM, to: m.to_email, subject: m.subject, text: m.body_text, ...(m.attachment ? { attachments: [{ filename: m.attachment_name, contentType: m.attachment_type, content: m.attachment }] } : {}) });
+        await this.pool.query(`UPDATE platform_email_outbox SET status = 'sent', sent_at = now(), attachment = NULL, attempts = attempts + 1, last_error = NULL WHERE id = $1`, [m.id]);
         sent++;
       } catch (e) {
         const attempts = m.attempts + 1;
