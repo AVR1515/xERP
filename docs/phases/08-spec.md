@@ -11,3 +11,12 @@
 - **UI** («Constructor de reportes», atajo `e`): lista de guardados y puntos de partida, selector de conjunto, modo detalle/resumen, filtros, ejecución con tabla ordenable y totales, exportar CSV/Excel/PDF, guardar.
 - Permisos: `rpt.reports.run/export/manage/admin`. **Pruebas**: `modules/reports/reports.test.ts` (13: compilador y rechazos, fechas relativas, exportadores, API completa) y la inyección SQL (valor `'; DROP TABLE…`) queda como texto literal.
 - Límites: sin uniones definidas por el usuario ni campos calculados (se añaden como conjuntos nuevos en el catálogo); el PDF usa fuente estándar (sin caracteres fuera de Latin-1); sin gráficos (T8.2).
+
+## T8.2 — Dashboards por rol y KPIs configurables (`modules/reports/dashboards.*`, UI `apps/web/src/reports/Dashboards.tsx`)
+
+- **Modelo**: un dashboard (`rpt_dashboards`, migración 0045) es una lista de **widgets** (máx. 24) validada con zod: `kpi` (una medida sobre un conjunto de datos, con periodo opcional día/mes/trimestre/año y `compare` contra el periodo anterior → `deltaPct` y `trend` good/bad/neutral según `goodWhen`), `chart` (barras, líneas o pastel; exige agrupación y medida) y `table`. Cada widget se apoya en una definición de reporte y se ejecuta con `ReportsService.run`, así que hereda el catálogo seguro, el solo-lectura y el timeout de T8.1.
+- **Visibilidad por rol**: el creador siempre lo ve; un dashboard compartido sin roles asignados lo ve toda la empresa, y con roles (`rpt_dashboard_roles`) solo quienes tengan alguno de ellos. Los privados de otro usuario devuelven 404. Editar/eliminar: dueño o `rpt.dashboards.admin`, con bloqueo optimista por versión; eliminar es lógico.
+- **Seguridad de datos**: un widget cuyo conjunto de datos el usuario no puede leer se devuelve como `forbidden:true` sin cifras; el error de un widget no rompe a los demás.
+- **Predefinidos** (`POST dashboards/presets/:id`): Finanzas, Ventas e Inventario (KPIs, gráficos y tablas), instalables con roles asignados; no se duplican (409).
+- **UI** («Tableros», atajo `g`): selector de tableros, tarjetas KPI con variación, gráficos SVG sin dependencias, tablas, instalar predefinidos y asignar roles.
+- Permisos: `rpt.dashboards.view/manage/admin`. **Pruebas**: `dashboards.test.ts` (8: periodos, deltas, validación de widgets, predefinidos, visibilidad por rol, widgets prohibidos, multiempresa, bloqueo optimista).

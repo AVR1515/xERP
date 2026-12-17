@@ -6,6 +6,7 @@ import { parse } from '../../common/validate';
 import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { definitionSchema } from './report-rules';
+import { DashboardsService } from './dashboards.service';
 import { ReportsService } from './reports.service';
 
 const uuid = z.string().uuid();
@@ -33,4 +34,21 @@ export class ReportsController {
   @CompanyScoped() @RequirePermission('rpt.reports.manage') @Post('saved') create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(z.object({ ...meta, definition: definitionSchema }), b)); }
   @CompanyScoped() @RequirePermission('rpt.reports.manage') @Put('saved/:id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(z.object({ name: meta.name.optional(), description: meta.description, shared: meta.shared, definition: definitionSchema.optional(), version: z.number().int() }), b)); }
   @CompanyScoped() @RequirePermission('rpt.reports.manage') @Delete('saved/:id') remove(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.remove(r.companyId!, r.user!, id); }
+}
+
+const dashMeta = { name: z.string().trim().min(1).max(120), description: z.string().max(500).nullable().optional(), shared: z.boolean().optional(), roleIds: z.array(uuid).max(50).optional(), position: z.number().int().min(0).max(1000).optional() };
+
+@ApiTags('reports')
+@ApiBearerAuth()
+@Controller('dashboards')
+export class DashboardsController {
+  constructor(private readonly s: DashboardsService) {}
+  @CompanyScoped() @RequirePermission('rpt.dashboards.view') @Get() list(@Req() r: AuthedRequest) { return this.s.list(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('rpt.dashboards.view') @Get('presets') presets() { return this.s.presets(); }
+  @CompanyScoped() @RequirePermission('rpt.dashboards.view') @Get(':id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('rpt.dashboards.view') @Get(':id/data') data(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.data(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('rpt.dashboards.manage') @Post() create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(z.object({ ...dashMeta, widgets: z.array(z.unknown()).max(24) }), b)); }
+  @CompanyScoped() @RequirePermission('rpt.dashboards.manage') @Post('presets/:presetId') install(@Req() r: AuthedRequest, @Param('presetId') presetId: string, @Body() b: unknown) { return this.s.install(r.companyId!, r.user!, presetId, parse(z.object({ roleIds: z.array(uuid).max(50).optional() }), b ?? {}).roleIds); }
+  @CompanyScoped() @RequirePermission('rpt.dashboards.manage') @Put(':id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(z.object({ name: dashMeta.name.optional(), description: dashMeta.description, shared: dashMeta.shared, roleIds: dashMeta.roleIds, position: dashMeta.position, widgets: z.array(z.unknown()).max(24).optional(), version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('rpt.dashboards.manage') @Delete(':id') remove(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.remove(r.companyId!, r.user!, id); }
 }
