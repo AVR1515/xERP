@@ -6276,6 +6276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/print/templates/design/{docType}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PrintController_designInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/print/templates/{id}": {
         parameters: {
             query?: never;
@@ -15868,6 +15884,25 @@ export interface operations {
         };
     };
     PrintController_builtin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                docType: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrintController_designInfo: {
         parameters: {
             query?: never;
             header?: never;

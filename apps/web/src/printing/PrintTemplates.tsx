@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { request, useSession } from '../api/session';
 import { useI18n } from '../i18n';
 import { CheckField, SelectField, TextField } from '../shell/forms';
+import { type Design, TemplateDesigner } from './TemplateDesigner';
 
 type DocType = 'ar_invoice' | 'ar_receipt' | 'ap_check';
-interface Tpl { id: string; docType: DocType; name: string; locale: 'en' | 'es'; source: string; css: string; isDefault: boolean; version: number }
+interface Tpl { id: string; docType: DocType; name: string; locale: 'en' | 'es'; source: string; css: string; design: Design | null; isDefault: boolean; version: number }
 interface Builtin { source: string; css: string; variables: string[] }
 
 const SYNTAX = '{{field}}  {{money amount}}  {{date value}}  {{number value}}  {{#each list}}…{{/each}}  {{#if field}}…{{else}}…{{/if}}  {{@number}}';
@@ -18,7 +19,7 @@ export function PrintTemplates() {
   const [locale, setLocale] = useState<'en' | 'es'>('en');
   const [sel, setSel] = useState<string>('builtin');
   const [name, setName] = useState(''); const [source, setSource] = useState(''); const [css, setCss] = useState(''); const [isDefault, setIsDefault] = useState(false);
-  const [html, setHtml] = useState(''); const [error, setError] = useState<string | null>(null); const [saved, setSaved] = useState(false);
+  const [mode, setMode] = useState<'visual' | 'html'>('visual'); const [html, setHtml] = useState(''); const [error, setError] = useState<string | null>(null); const [saved, setSaved] = useState(false);
   const list = useQuery({ queryKey: ['print-templates', companyId, docType], enabled: !!companyId, queryFn: () => request<Tpl[]>('GET', `/api/v1/print/templates?docType=${docType}`) });
   const builtin = useQuery({ queryKey: ['print-builtin', docType, locale], enabled: !!companyId, queryFn: () => request<Builtin>('GET', `/api/v1/print/templates/builtin/${docType}?locale=${locale}`) });
   const mine = (list.data ?? []).filter((x) => x.locale === locale);
@@ -28,19 +29,20 @@ export function PrintTemplates() {
     if (current) { setName(current.name); setSource(current.source); setCss(current.css); setIsDefault(current.isDefault); }
     else if (builtin.data) { setName(''); setSource(builtin.data.source); setCss(builtin.data.css); setIsDefault(false); }
     setError(null); setSaved(false);
+    setMode(current && !current.design ? 'html' : 'visual');
   }, [current?.id, current?.version, builtin.data, sel]);
 
   useEffect(() => {
-    if (!source) return;
+    if (!source || mode !== 'html') return;
     const h = setTimeout(() => { request<{ html: string }>('POST', '/api/v1/print/templates/preview', { docType, locale, source, css }).then((r) => { setHtml(r.html); setError(null); }).catch((e: Error) => setError(e.message)); }, 350);
     return () => clearTimeout(h);
-  }, [source, css, docType, locale]);
+  }, [source, css, docType, locale, mode]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['print-templates'] });
-  const save = async (asNew: boolean) => {
+  const save = async (asNew: boolean, design?: Design) => {
     setError(null); setSaved(false);
     try {
-      const body = { docType, locale, name: name.trim() || t('print.untitled'), source, css, isDefault };
+      const body = { docType, locale, name: name.trim() || t('print.untitled'), ...(design ? { design } : { source, css }), isDefault };
       const r = asNew || !current ? await request<Tpl>('POST', '/api/v1/print/templates', body) : await request<Tpl>('PUT', `/api/v1/print/templates/${current.id}`, { ...body, version: current.version });
       await refresh(); setSel(r.id); setSaved(true);
     } catch (e) { setError((e as Error).message); }
@@ -56,7 +58,13 @@ export function PrintTemplates() {
         <SelectField label={t('print.language')} value={locale} onChange={(v) => { setLocale(v as 'en' | 'es'); setSel('builtin'); }} options={[{ value: 'en', label: 'English' }, { value: 'es', label: 'Español' }]} />
         <SelectField label={t('print.template')} value={current ? sel : 'builtin'} onChange={setSel} options={[{ value: 'builtin', label: t('print.builtin') }, ...mine.map((x) => ({ value: x.id, label: `${x.name}${x.isDefault ? ' ★' : ''}` }))]} />
       </div>
-      <div className="tpl-grid">
+      <div className="tabs">{(['visual', 'html'] as const).map((m) => <button key={m} className={`tab${mode === m ? ' active' : ''}`} onClick={() => setMode(m)}>{t(m === 'visual' ? 'dz.modeVisual' : 'dz.modeHtml')}</button>)}</div>
+      {mode === 'visual' && <>
+        {current && !current.design && <p className="muted">{t('dz.replacesHtml')}</p>}
+        <TemplateDesigner docType={docType} locale={locale} initial={current?.design ?? null} name={name} setName={setName} isDefault={isDefault} setIsDefault={setIsDefault}
+          onSave={(d) => void save(false, d)} onSaveNew={(d) => void save(true, d)} onDelete={current ? () => void remove() : undefined} canSaveNew={!!current} saved={saved} error={error} setError={setError} />
+      </>}
+      {mode === 'html' && <div className="tpl-grid">
         <section className="panel">
           <div className="panel-head"><h2>{t('print.editor')}</h2></div>
           <div style={{ padding: 16 }}>
@@ -77,7 +85,7 @@ export function PrintTemplates() {
           <div className="panel-head"><h2>{t('print.preview')}</h2><button className="btn btn-small" onClick={() => { const w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); w.focus(); w.print(); } }}>{t('print.print')}</button></div>
           <iframe title="preview" className="preview-frame" sandbox="" srcDoc={html} />
         </section>
-      </div>
+      </div>}
     </>
   );
 }

@@ -5,6 +5,7 @@ import { uuidv7 } from '../../common/uuid';
 import { PG_POOL } from '../../db/db.module';
 import { amountInWords } from '../ap/payment-rules';
 import { ArService } from '../ar/ar.service';
+import { compileDesign, defaultDesign, DESIGN_META, DesignError } from './design';
 import { AuditService } from '../audit/audit.service';
 import { BASE_CSS, DEFAULTS, DOC_TYPES, type DocType } from './default-templates';
 import { compile, page, render, TemplateError } from './template-engine';
@@ -15,7 +16,7 @@ export type Locale = 'en' | 'es';
 const METHODS: Record<Locale, Record<string, string>> = { en: { cash: 'Cash', check: 'Check', ach: 'ACH', wire: 'Wire transfer', card: 'Card', other: 'Other' }, es: { cash: 'Efectivo', check: 'Cheque', ach: 'ACH', wire: 'Transferencia', card: 'Tarjeta', other: 'Otro' } };
 const TITLES: Record<Locale, Record<string, string>> = { en: { invoice: 'INVOICE', debit_note: 'DEBIT NOTE', credit_note: 'CREDIT NOTE' }, es: { invoice: 'FACTURA', debit_note: 'NOTA DE DÉBITO', credit_note: 'NOTA DE CRÉDITO' } };
 
-export interface TemplateInput { docType: DocType; name: string; locale?: Locale; source: string; css?: string; isDefault?: boolean }
+export interface TemplateInput { docType: DocType; name: string; locale?: Locale; source?: string; css?: string; design?: unknown; isDefault?: boolean }
 
 @Injectable()
 export class PrintService {
@@ -23,10 +24,20 @@ export class PrintService {
   private q(sql: string, p: unknown[]) { return this.pool.query(sql, p).then((r) => r.rows); }
 
   // ---- templates -------------------------------------------------------------------------------
-  private fmt(r: Record<string, unknown>) { return { id: r.id, docType: r.doc_type, name: r.name, locale: r.locale, source: r.source, css: r.css, isDefault: r.is_default, version: r.version, updatedAt: r.updated_at }; }
+  private fmt(r: Record<string, unknown>) { return { id: r.id, docType: r.doc_type, name: r.name, locale: r.locale, source: r.source, css: r.css, design: r.design ?? null, isDefault: r.is_default, version: r.version, updatedAt: r.updated_at }; }
   async list(companyId: string, docType?: string) { return (await this.q('SELECT * FROM doc_templates WHERE company_id = $1 AND deleted_at IS NULL AND ($2::text IS NULL OR doc_type = $2) ORDER BY doc_type, locale, name', [companyId, docType ?? null])).map((r) => this.fmt(r)); }
   builtin(docType: DocType, locale: Locale) { return { docType, locale, source: DEFAULTS[docType][locale], css: BASE_CSS, variables: this.variables(docType) }; }
+  /** Starting design plus what the designer may offer for this document type. */
+  designInfo(docType: DocType) { return { design: defaultDesign(docType), allowedBlocks: DESIGN_META.allowedBlocks[docType], textFields: DESIGN_META.textFields[docType], columns: docType === 'ar_invoice' ? DESIGN_META.invoiceColumns : docType === 'ar_receipt' ? DESIGN_META.receiptColumns : [], totalRows: docType === 'ar_invoice' ? DESIGN_META.totalRows : [] }; }
   variables(docType: DocType) { return VARIABLES[docType]; }
+  /** A designed template is compiled from its blocks; otherwise the hand-written source is used as is. */
+  private resolve(i: { docType: DocType; source?: string; css?: string; design?: unknown }, locale: Locale): { source: string; css: string; design: unknown } {
+    if (i.design !== undefined && i.design !== null) {
+      try { const c = compileDesign(i.docType, i.design, locale); return { source: c.source, css: c.css, design: c.design }; } catch (e) { if (e instanceof DesignError) throw new BadRequestException(e.message); throw e; }
+    }
+    if (!i.source) throw new BadRequestException('Send either a design or a template source');
+    return { source: i.source, css: i.css ?? '', design: null };
+  }
   private validate(i: { docType: DocType; source: string; css?: string }, locale: Locale) {
     try { render(compile(i.source), sample(i.docType, locale), { locale, currency: 'USD' }); } catch (e) { if (e instanceof TemplateError) throw new BadRequestException(e.message); throw e; }
     if ((i.css ?? '').length > 50_000) throw new BadRequestException('The stylesheet is too large (50 KB maximum)');
@@ -34,15 +45,15 @@ export class PrintService {
     if (/url\s*\(\s*['"]?\s*(?!data:image\/)/i.test(i.css ?? '')) throw new BadRequestException('Stylesheets may only reference embedded (data:image) images');
   }
   async save(companyId: string, userId: string, id: string | null, i: TemplateInput & { version?: number }) {
-    const locale = i.locale ?? 'en'; this.validate(i, locale);
+    const locale = i.locale ?? 'en'; const res = this.resolve(i, locale); this.validate({ docType: i.docType, ...res }, locale);
     const c = await this.pool.connect(); let rid = id;
     try {
       await c.query('BEGIN');
       if (i.isDefault) await c.query('UPDATE doc_templates SET is_default = false WHERE company_id = $1 AND doc_type = $2 AND locale = $3 AND is_default AND deleted_at IS NULL AND id IS DISTINCT FROM $4', [companyId, i.docType, locale, id]);
       if (id) {
-        const r = await c.query('UPDATE doc_templates SET name=$3, locale=$4, source=$5, css=$6, is_default=$7, doc_type=$8, version=version+1, updated_at=now() WHERE id=$1 AND company_id=$2 AND deleted_at IS NULL AND version=$9', [id, companyId, i.name, locale, i.source, i.css ?? '', i.isDefault ?? false, i.docType, i.version ?? -1]);
+        const r = await c.query('UPDATE doc_templates SET name=$3, locale=$4, source=$5, css=$6, is_default=$7, doc_type=$8, design=$10, version=version+1, updated_at=now() WHERE id=$1 AND company_id=$2 AND deleted_at IS NULL AND version=$9', [id, companyId, i.name, locale, res.source, res.css, i.isDefault ?? false, i.docType, i.version ?? -1, res.design ? JSON.stringify(res.design) : null]);
         if (!r.rowCount) { const e = (await c.query('SELECT 1 FROM doc_templates WHERE id=$1 AND company_id=$2 AND deleted_at IS NULL', [id, companyId])).rowCount; throw e ? new ConflictException('The template was modified by someone else; reload it') : new NotFoundException('Template not found'); }
-      } else { rid = uuidv7(); await c.query('INSERT INTO doc_templates (id, company_id, doc_type, name, locale, source, css, is_default, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [rid, companyId, i.docType, i.name, locale, i.source, i.css ?? '', i.isDefault ?? false, userId]); }
+      } else { rid = uuidv7(); await c.query('INSERT INTO doc_templates (id, company_id, doc_type, name, locale, source, css, is_default, created_by, design) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [rid, companyId, i.docType, i.name, locale, res.source, res.css, i.isDefault ?? false, userId, res.design ? JSON.stringify(res.design) : null]); }
       await this.audit.record({ entity: 'doc_template', entityId: rid!, action: id ? 'update' : 'create', after: { docType: i.docType, name: i.name, locale, isDefault: !!i.isDefault }, companyId }, c);
       await c.query('COMMIT');
     } catch (e) {
@@ -59,9 +70,9 @@ export class PrintService {
     return { deleted: true };
   }
   /** Renders a draft template with sample data, so the editor can preview before saving. */
-  preview(i: { docType: DocType; locale?: Locale; source: string; css?: string }) {
-    const locale = i.locale ?? 'en'; this.validate(i, locale);
-    return { html: page('Preview', i.css ?? BASE_CSS, render(compile(i.source), sample(i.docType, locale), { locale, currency: 'USD' }), locale) };
+  preview(i: { docType: DocType; locale?: Locale; source?: string; css?: string; design?: unknown }) {
+    const locale = i.locale ?? 'en'; const res = this.resolve(i, locale); this.validate({ docType: i.docType, ...res }, locale);
+    return { html: page('Preview', res.css || BASE_CSS, render(compile(res.source), sample(i.docType, locale), { locale, currency: 'USD' }), locale) };
   }
 
   private async pick(companyId: string, docType: DocType, locale: Locale, templateId?: string) {
