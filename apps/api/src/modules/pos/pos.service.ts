@@ -166,7 +166,7 @@ export class PosService {
     const settings = await this.getSettings(companyId); const sales = await this.pricing.getSettings(companyId);
     const out = [];
     for (const p of rows) {
-      let price: string | null = null;
+      let price: string | null;
       try { price = String((await this.terms.resolvePrice(companyId, { productId: p.id, qty: '1', kind: 'sales' })).price); } catch { price = null; }
       if (price !== null) out.push({ id: p.id, sku: p.sku, name: p.name, type: p.type, price, onHand: p.type === 'goods' ? new Decimal(p.on_hand).toFixed() : null });
     }
@@ -203,7 +203,7 @@ export class PosService {
         for (const l of i.lines) {
           const p = (await c.query('SELECT id, sku, name, type, is_sellable, status FROM md_products WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL', [l.productId, companyId])).rows[0];
           if (!p || p.status !== 'active' || !p.is_sellable) throw new BadRequestException('A product on the sale is not available for sale');
-          let list: string | null = null;
+          let list: string | null;
           try { list = String((await this.terms.resolvePrice(companyId, { productId: p.id, qty: l.qty, kind: 'sales', date: soldAt.toISOString().slice(0, 10) })).price); } catch { list = null; }
           let unit = l.unitPrice ?? list;
           if (unit === null || unit === undefined) throw new BadRequestException(`${p.sku} has no price`);
