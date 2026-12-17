@@ -120,6 +120,8 @@ export const PERMISSIONS = [
   { code: 'sales.deliveries.read', description: 'View deliveries and customer returns' },
   { code: 'sales.deliveries.post', description: 'Ship goods against sales orders' },
   { code: 'sales.returns.manage', description: 'Record customer returns' },
+  { code: 'sales.portal.manage', description: 'Link users to customers for the customer portal' },
+  { code: 'sales.portal.use', description: 'Use the customer portal: catalog, orders, shipments and invoices of the own customer' },
   { code: 'pos.sales.create', description: 'Ring up point-of-sale sales and sync offline sales' },
   { code: 'pos.sales.read', description: 'View point-of-sale sales' },
   { code: 'pos.sales.void', description: 'Void point-of-sale sales in an open shift' },

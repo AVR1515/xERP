@@ -6,6 +6,7 @@ import { Modal, d10, money, qty } from '../procurement/common';
 import { DataTable } from '../shell/DataTable';
 import { FormActions, SelectField, TextField } from '../shell/forms';
 import type { Column } from '../shell/table';
+import { PortalUsers } from './CustomerPortal';
 import { Fulfillment } from './Fulfillment';
 
 interface Doc { id: string; number: string; status: string; customer_id: string; customer_name: string; order_date?: string; quote_date?: string; valid_until?: string; is_expired?: boolean; promised_date?: string | null; total: string; discount_total: string; subtotal: string; currency: string; version: number; salesperson_email: string | null; order_id?: string | null; quote_number?: string | null; notes: string | null }
@@ -24,8 +25,8 @@ const useGet = <T,>(key: string, path: string, enabled = true) => {
 
 export function Sales() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'quotes' | 'orders' | 'fulfillment' | 'pricing' | 'commissions'>('orders');
-  const tabs = [['quotes', 'sales.tab.quotes'], ['orders', 'sales.tab.orders'], ['fulfillment', 'sales.tab.deliveries'], ['pricing', 'sales.tab.pricing'], ['commissions', 'sales.tab.commissions']] as const;
+  const [tab, setTab] = useState<'quotes' | 'orders' | 'fulfillment' | 'portal' | 'pricing' | 'commissions'>('orders');
+  const tabs = [['quotes', 'sales.tab.quotes'], ['orders', 'sales.tab.orders'], ['fulfillment', 'sales.tab.deliveries'], ['portal', 'cportal.tab'], ['pricing', 'sales.tab.pricing'], ['commissions', 'sales.tab.commissions']] as const;
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.sales')}</h1></div></div>
@@ -33,6 +34,7 @@ export function Sales() {
       {tab === 'quotes' && <Documents kind="quotes" />}
       {tab === 'orders' && <Documents kind="orders" />}
       {tab === 'fulfillment' && <Fulfillment />}
+      {tab === 'portal' && <PortalUsers />}
       {tab === 'pricing' && <Pricing />}
       {tab === 'commissions' && <Commissions />}
     </>

@@ -34,3 +34,17 @@
 - **UI**: módulo "Punto de venta" (atajo `w`): caja (catálogo, carrito, efectivo/tarjeta, estado de conexión, cola), turnos, ventas, configuración.
 - Permisos: `pos.sales.create/read/void`, `pos.price.override`, `pos.shifts.operate/read`, `pos.settings.manage`.
 - Limitaciones: una sola tasa de impuesto por empresa (la integración con el motor fiscal de T4.7 queda pendiente); sin series/lotes en el POS; sin devoluciones parciales (solo anulación); tarjeta sin integración con procesador; la cola offline vive en el navegador del terminal.
+
+## T7.4 — Pedidos de cliente por portal/API
+
+- **Modelo** (migración 0043): `sales_portal_users` (usuario ↔ cliente, igual que el portal de proveedores) y en `sales_orders`: `source` (`internal`/`portal`), `portal_user_id`, `external_ref` (único por empresa y cliente).
+- **Acceso**: un usuario del portal es un usuario normal con el rol `sales.portal.use`, vinculado a **un** cliente por personal de ventas (`sales.portal.manage`, pestaña "Usuarios del portal"). Toda consulta queda fijada a ese cliente: los pedidos de otro cliente responden 404, las pantallas internas (`sales/orders`, etc.) responden 403 y una cuenta sin vínculo recibe 403.
+- **Catálogo** (`GET /sales/portal/catalog`): productos vendibles con el **precio propio del cliente** (listas de precios, T2.3) y disponibilidad gruesa (`in_stock`, `backorder`, `service`); nunca existencias exactas ni costos.
+- **Pedido** (`POST /sales/portal/orders`): el cliente envía solo producto y cantidad (cualquier otro campo se ignora); precios y descuentos los fija la empresa. Se crea con almacén por defecto de ventas, sin vendedor (no genera comisión), `source = portal`, y se **envía de inmediato** (verificación de crédito, política de aprobación y reserva de T7.1). Si el envío es rechazado (p. ej. crédito) el pedido queda en borrador y la respuesta trae `submitError`; el cliente puede reintentar con `POST /orders/:id/submit`. Los productos no se pueden repetir en un pedido.
+- **Uso por API (B2B/EDI)**: las integraciones usan una cuenta de servicio con el mismo rol (JWT) y envían `externalRef`: reenviar la misma referencia devuelve el pedido ya creado (`duplicate: true`), sin duplicar reservas; la misma referencia es libre para otro cliente.
+- **Seguimiento**: `GET /sales/portal/orders/:id` devuelve líneas con cantidades entregadas, entregas (transportista y guía) y facturas contabilizadas (con vencimiento); sin costos ni datos internos. El cliente puede **cancelar** mientras no haya entregas (libera la reserva).
+- **UI**: módulo "Portal de clientes" (atajo `y`): catálogo con cantidades, envío del pedido, mis pedidos con detalle, entregas y facturas; en Ventas, pestaña "Usuarios del portal".
+- Permisos: `sales.portal.manage`, `sales.portal.use`.
+- Limitaciones: sin limitación de tasa por usuario ni claves API dedicadas (se usa JWT de una cuenta de servicio); sin edición del pedido por el cliente tras enviarlo (cancelar y volver a pedir); sin dirección de envío por pedido.
+
+**Hito de la Fase 7:** el ciclo compra → almacén → venta (mostrador, pedido, portal) → entrega → factura → cobro queda contabilizado de punta a punta.

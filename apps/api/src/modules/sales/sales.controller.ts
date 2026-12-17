@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { parse } from '../../common/validate';
@@ -7,6 +7,7 @@ import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { CommissionsService } from './commissions.service';
 import { FulfillmentService } from './fulfillment.service';
 import { SalesInvoicingService } from './invoicing.service';
+import { SalesPortalService } from './portal.service';
 import { SalesOrdersService } from './orders.service';
 import { SalesPricingService } from './pricing.service';
 import { SalesQuotesService } from './quotes.service';
@@ -103,4 +104,24 @@ export class SalesReturnsController {
   @CompanyScoped() @RequirePermission('sales.deliveries.read') @Get(':id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.getReturn(r.companyId!, id); }
   @CompanyScoped() @RequirePermission('sales.returns.manage') @Post() create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.returnGoods(r.companyId!, r.user!, parse(returnBody, b)); }
   @CompanyScoped() @RequirePermission('sales.returns.manage', 'sales.orders.invoice') @Post(':id/credit-note') creditNote(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.inv.creditNote(r.companyId!, r.user!, id, parse(invoiceBody.omit({ lines: true }), b ?? {})); }
+}
+
+const portalOrder = z.object({ externalRef: z.string().trim().min(1).max(60).nullable().optional(), customerPo: z.string().trim().max(60).nullable().optional(), notes: z.string().max(1000).nullable().optional(),
+  lines: z.array(z.object({ productId: uuid, qty })).min(1).max(200) });
+
+@ApiTags('sales')
+@ApiBearerAuth()
+@Controller('sales/portal')
+export class SalesPortalController {
+  constructor(private readonly s: SalesPortalService) {}
+  @CompanyScoped() @RequirePermission('sales.portal.manage') @Get('users') users(@Req() r: AuthedRequest) { return this.s.listUsers(r.companyId!); }
+  @CompanyScoped() @RequirePermission('sales.portal.manage') @Post('users') link(@Req() r: AuthedRequest, @Body() b: unknown) { const p = parse(z.object({ userId: uuid, customerId: uuid }), b); return this.s.link(r.companyId!, r.user!, p.userId, p.customerId); }
+  @CompanyScoped() @RequirePermission('sales.portal.manage') @Delete('users/:userId') unlink(@Req() r: AuthedRequest, @Param('userId', ParseUUIDPipe) id: string) { return this.s.unlink(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('sales.portal.use') @Get('me') me(@Req() r: AuthedRequest) { return this.s.me(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('sales.portal.use') @Get('catalog') catalog(@Req() r: AuthedRequest) { return this.s.catalog(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('sales.portal.use') @Get('orders') orders(@Req() r: AuthedRequest) { return this.s.list(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('sales.portal.use') @Post('orders') create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(portalOrder, b)); }
+  @CompanyScoped() @RequirePermission('sales.portal.use') @Get('orders/:id') order(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('sales.portal.use') @Post('orders/:id/submit') submit(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.submit(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('sales.portal.use') @Post('orders/:id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.cancel(r.companyId!, r.user!, id, parse(z.object({ reason: z.string().trim().max(300).optional() }), b ?? {}).reason); }
 }
