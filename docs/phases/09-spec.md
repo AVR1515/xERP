@@ -44,3 +44,18 @@
 **Planillas**: 941 (EE. UU.) y 941-PR, W-2 / W-2PR por empleado (SSN siempre enmascarado), datos de la planilla trimestral de PR (Hacienda, SINOT, Choferil, Fondo, desempleo).
 **Fuera de alcance (T9.4)**: contabilización, pagos ACH, deducciones y beneficios (pre-tax). Fuera de v1: archivos oficiales (EFW2/XML), reducción de crédito FUTA, tablas estatales progresivas, pago de licencias a empleados por hora, correcciones (W-2c).
 **Permisos**: `hcm.payroll.read/manage/approve`. **UI**: módulo «Nómina» (corridas, perfiles, configuración, planillas). **Pruebas**: `payroll.test.ts` (11).
+
+## T9.4 — Contabilización de nómina, pagos (ACH), beneficios y deducciones
+
+**Migración** `0051_hcm_payroll_accounting.sql`: `hcm_payroll_settings` (cuentas contables), `hcm_deduction_types`, `hcm_employee_deductions`, `hcm_pay_line_deductions` (inmutables al aprobar), `hcm_employee_bank` (depósito directo; cuenta cifrada, solo últimos 4 visibles); columnas `taxable_wages`/`fica_wages`/`deductions_total` en las líneas y `journal_id`/`payment_journal_id` en la corrida (nuevo estado `paid`).
+
+**Deducciones y beneficios**
+- Tratamiento: `pre_tax` (Sec. 125: reduce contributivo y FICA), `pre_tax_income` (retiro tipo 401(k): solo contributivo), `post_tax`.
+- Monto fijo o % del bruto, aportación del patrono (% de pareo y/o monto fijo), límite anual con acumulado (YTD).
+- Los embargos salariales (post-tax) se limitan al **25 % del ingreso disponible** (regla general CCPA; no incluye los límites por salario mínimo ni topes estatales, ni orden de prioridad) y ninguna deducción deja el neto negativo; cada recorte genera advertencia en la línea.
+- Bases: FICA/FUTA/SUTA/SINOT sobre `fica_wages`; retenciones sobre `taxable_wages`; 941/W-2 usan ambas.
+
+**Contabilización (solo por eventos)**: al aprobar, el evento `hcm.payroll.approved` (idempotente por corrida) genera el asiento: Dr gasto de salarios (bruto), Dr gasto de impuestos del patrono, Dr gasto de beneficios (aportaciones del patrono); Cr salarios por pagar (neto), Cr impuestos de nómina por pagar (retenciones + patrono), Cr pasivo por cada tipo de deducción (empleado + patrono). Si faltan cuentas o el período está cerrado, la aprobación falla y la corrida sigue en borrador. Registrar el pago emite `hcm.payroll.paid` (Dr salarios por pagar, Cr banco).
+**Pagos**: archivo NACHA (PPD, reutiliza el generador de AP) para empleados con depósito directo; los demás se listan para pago con cheque. El número de cuenta solo se descifra al generar el archivo (auditado, permiso `hcm.payroll.pay`).
+**Fuera de alcance**: remisión de los impuestos retenidos a IRS/Hacienda (se paga con AP), prenotes ACH, ajustes retroactivos.
+**Permisos**: `hcm.payroll.pay`. **Pruebas**: `payroll.test.ts` (17).

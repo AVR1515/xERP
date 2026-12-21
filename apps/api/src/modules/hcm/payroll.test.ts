@@ -3,11 +3,12 @@ import Decimal from 'decimal.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, createTestApp } from '../../testing/test-app';
+import { computeDeductions, type DeductionDef, limitPostTax } from './deduction-rules';
 import { bracketTax, calcPayroll, defaultTaxConfig, federalWithholding, prWithholding, type TaxProfile, underBase } from './payroll-rules';
 
 const cfg = defaultTaxConfig(2026);
 const prof: TaxProfile = { filingStatus: 'single', multipleJobs: false, dependentsCredit: '0', otherIncome: '0', deductions: '0', extraWithholding: '0', exempt: false, stateExtra: '0', prExemption: '0', chauffeur: false };
-interface PLine { id: string; region: string; gross: string; net: string; ytd_gross: string; regular_hours: string; overtime_hours: string; warnings: string[]; employee_taxes: Record<string, string>; employer_taxes: Record<string, string> }
+interface PLine { deductions: { code: string; amount: string; employer_amount: string }[]; deductions_total: string; id: string; region: string; gross: string; net: string; ytd_gross: string; regular_hours: string; overtime_hours: string; warnings: string[]; employee_taxes: Record<string, string>; employer_taxes: Record<string, string> }
 const D = (v: string | number) => new Decimal(v);
 
 describe('payroll rules', () => {
@@ -48,9 +49,32 @@ describe('payroll rules', () => {
   });
 });
 
+describe('deduction rules', () => {
+  const def = (o: Partial<DeductionDef>): DeductionDef => ({ deductionTypeId: 'x', code: 'X', name: 'X', kind: 'benefit', taxTreatment: 'pre_tax', calcMethod: 'fixed', amount: '0', employerMatchPct: '0', employerFixed: '0', annualLimit: null, ytd: '0', ...o });
+  it('computes fixed and percent deductions with employer contributions', () => {
+    const r = computeDeductions(D(3000), [def({ code: 'H', amount: '200', employerFixed: '100' }), def({ code: 'K', kind: 'retirement', taxTreatment: 'pre_tax_income', calcMethod: 'percent', amount: '5', employerMatchPct: '50' })]);
+    expect(r.items.map((i) => [i.code, i.amount.toFixed(2), i.employerAmount.toFixed(2)])).toEqual([['H', '200.00', '100.00'], ['K', '150.00', '75.00']]); expect(r.warnings).toEqual([]);
+  });
+  it('honors annual limits and never takes more than gross pay before tax', () => {
+    const r = computeDeductions(D(1000), [def({ code: 'K', calcMethod: 'percent', amount: '10', annualLimit: '5000', ytd: '4950' }), def({ code: 'Z', amount: '2000' })]);
+    expect(r.items[0]!.amount.toFixed(2)).toBe('50.00'); expect(r.items[1]!.amount.toFixed(2)).toBe('950.00'); expect(r.warnings.length).toBe(2);
+  });
+  it('caps garnishments at 25% of disposable pay and keeps net pay non-negative', () => {
+    const items = computeDeductions(D(2000), [def({ code: 'G', kind: 'garnishment', taxTreatment: 'post_tax', amount: '1000' }), def({ code: 'L', kind: 'other', taxTreatment: 'post_tax', amount: '2000' })]).items;
+    const r = limitPostTax(items, D('1604.12'), D('1604.12'));
+    expect(r.items[0]!.amount.toFixed(2)).toBe('401.03'); expect(r.items[1]!.amount.toFixed(2)).toBe('1203.09'); expect(r.warnings).toHaveLength(2);
+  });
+  it('separates FICA wages from income-tax wages', () => {
+    const base = { gross: D(3000), frequency: 'biweekly' as const, region: 'US' as const, state: 'FL', ytdGross: D(0), profile: prof, cfg };
+    const r = calcPayroll({ ...base, ficaWages: D(2800), taxableWages: D(2650) });
+    expect(r.employee).toMatchObject({ fed: '243.38', ss: '173.60', medicare: '40.60' });
+  });
+});
+
 describe('payroll API', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>; let app: INestApplication;
-  let admin: string, c1: string, c2: string, usId: string, prId: string, hrId: string, limited: string;
+  let admin: string, c1: string, c2: string, usId: string, prId: string, hrId: string, limited: string, bankId: string;
+  const acct: Record<string, string> = {}; const types: Record<string, string> = {};
   const http = () => request(app.getHttpServer());
   const api = (m: 'get' | 'post' | 'put' | 'delete', path: string, body?: object, token = admin, co = c1) => http()[m](`/api/v1/${path}`).set({ Authorization: `Bearer ${token}`, 'X-Company-Id': co }).send(body);
   const line = (run: { lines: { employee_id: string }[] }, id: string) => run.lines.find((l) => l.employee_id === id) as unknown as PLine;
@@ -62,6 +86,13 @@ describe('payroll API', () => {
     c1 = (await http().post('/api/v1/org/companies').set(h).send({ code: 'PA', name: 'Pay A' }).expect(201)).body.id;
     c2 = (await http().post('/api/v1/org/companies').set(h).send({ code: 'PB', name: 'Pay B' }).expect(201)).body.id;
     await ctx.pool.query(`UPDATE org_companies SET timezone = 'UTC'`);
+    await api('post', 'gl/accounts/seed-standard');
+    for (const a of (await api('get', 'gl/accounts').expect(200)).body) acct[a.code] = a.id;
+    for (const [code, name, type] of [['6901', 'Salaries', 'expense'], ['6902', 'Employer payroll taxes', 'expense'], ['6903', 'Benefits', 'expense'], ['2901', 'Wages payable', 'liability'], ['2902', 'Payroll taxes payable', 'liability'], ['2903', 'Benefit and garnishment payable', 'liability']] as const)
+      acct[code] = (await api('post', 'gl/accounts', { code, name, type }).expect(201)).body.id;
+    const fy = (await api('post', 'gl/fiscal-years', { startYear: 2026 }).expect(201)).body;
+    for (const p of fy.periods) await api('post', `gl/periods/${p.id}/open`).expect(201);
+    bankId = (await api('post', 'ap/bank-accounts', { code: 'PAY', name: 'Payroll', bankName: 'Chase', glAccountId: acct['1110'], routingNumber: '021000021', accountNumber: '555000111222', achCompanyId: '1123456789', achCompanyName: 'PAY A' }).expect(201)).body.id;
     const role = (await http().post('/api/v1/iam/roles').set(h).send({ code: 'pay_none', name: 'x' }).expect(201)).body.id;
     await http().put(`/api/v1/iam/roles/${role}/permissions`).set(h).send({ permissions: ['hcm.employees.read'] }).expect(200);
     const u = (await http().post('/api/v1/iam/users').set(h).send({ email: 'lim@x.local', fullName: 'Lim', password: 'Pay-Pass-123456' }).expect(201)).body.id;
@@ -99,6 +130,9 @@ describe('payroll API', () => {
   it('approves a run, freezes it and feeds year-to-date wages', async () => {
     const cur = (await api('get', `hcm/payroll/runs/${run1.id}`).expect(200)).body;
     await api('post', `hcm/payroll/runs/${run1.id}/approve`, { version: cur.version + 5 }).expect(409);
+    expect((await api('post', `hcm/payroll/runs/${run1.id}/approve`, { version: cur.version }).expect(400)).body.error.message).toMatch(/Configure the payroll accounts/);
+    await api('put', 'hcm/payroll/settings', { salaryExpenseAccountId: acct['2901'] }).expect(400); // must be an expense account
+    await api('put', 'hcm/payroll/settings', { salaryExpenseAccountId: acct['6901'], employerTaxExpenseAccountId: acct['6902'], benefitExpenseAccountId: acct['6903'], wagesPayableAccountId: acct['2901'], taxPayableAccountId: acct['2902'] }).expect(200);
     const ok = (await api('post', `hcm/payroll/runs/${run1.id}/approve`, { version: cur.version }).expect(201)).body; expect(ok.status).toBe('approved');
     await api('put', `hcm/payroll/runs/${run1.id}/lines/${line(ok, usId).id}`, { otherEarnings: '5' }).expect(409);
     await api('post', `hcm/payroll/runs/${run1.id}/void`).expect(409);
@@ -119,6 +153,48 @@ describe('payroll API', () => {
     const w2 = (await api('get', 'hcm/payroll/reports/annual?year=2026').expect(200)).body; expect(w2).toHaveLength(3); expect(w2.filter((x: { form: string }) => x.form === 'W-2PR')).toHaveLength(1);
     const q = (await api('get', 'hcm/payroll/reports/pr-quarterly?year=2026&quarter=2').expect(200)).body; expect(q.employees).toHaveLength(1); expect(q.employer.sinot).toBe('10.00'); expect(q.totals.hacienda).toBe('232.88');
     expect((await api('get', 'hcm/payroll/reports/941?year=2026&quarter=1').expect(200)).body.wages).toBe('0.00');
+  });
+  let run3: { id: string; version: number; lines: { employee_id: string; id: string }[]; journal_id?: string };
+  it('applies benefits, retirement and garnishments with their tax treatment', async () => {
+    const t = async (b: object) => (await api('post', 'hcm/payroll/deduction-types', { liabilityAccountId: acct['2903'], ...b }).expect(201)).body.id as string;
+    await api('post', 'hcm/payroll/deduction-types', { code: 'BAD', name: 'x', kind: 'benefit', taxTreatment: 'pre_tax', calcMethod: 'fixed', liabilityAccountId: acct['6901'] }).expect(400);
+    types.health = await t({ code: 'HEALTH', name: 'Health plan', kind: 'benefit', taxTreatment: 'pre_tax', calcMethod: 'fixed', employerFixed: '100', expenseAccountId: acct['6903'] });
+    types.k401 = await t({ code: 'K401', name: '401(k)', kind: 'retirement', taxTreatment: 'pre_tax_income', calcMethod: 'percent', employerMatchPct: '50', annualLimit: '23500' });
+    types.garn = await t({ code: 'GARN', name: 'Wage garnishment', kind: 'garnishment', taxTreatment: 'post_tax', calcMethod: 'fixed' });
+    await api('post', 'hcm/payroll/deduction-types', { code: 'health', name: 'dup', kind: 'benefit', taxTreatment: 'pre_tax', calcMethod: 'fixed', liabilityAccountId: acct['2903'] }).expect(409);
+    await api('post', `hcm/payroll/employees/${usId}/deductions`, { deductionTypeId: types.health, amount: '200', startDate: '2026-01-01' }).expect(201);
+    await api('post', `hcm/payroll/employees/${usId}/deductions`, { deductionTypeId: types.health, amount: '50', startDate: '2026-02-01' }).expect(409);
+    await api('post', `hcm/payroll/employees/${usId}/deductions`, { deductionTypeId: types.k401, amount: '5', startDate: '2026-01-01' }).expect(201);
+    await api('post', `hcm/payroll/employees/${usId}/deductions`, { deductionTypeId: types.k401, amount: '3', startDate: '2026-01-01' }).expect(409);
+    await api('post', `hcm/payroll/employees/${usId}/deductions`, { deductionTypeId: types.k401, amount: '150', startDate: '2026-03-01' }).expect(400);
+    await api('post', `hcm/payroll/employees/${prId}/deductions`, { deductionTypeId: types.garn, amount: '1000', startDate: '2026-01-01' }).expect(201);
+    run3 = (await api('post', 'hcm/payroll/runs', { frequency: 'biweekly', periodStart: '2026-06-29', periodEnd: '2026-07-12', payDate: '2026-07-17' }).expect(201)).body;
+    const run = (await api('get', `hcm/payroll/runs/${run3.id}`).expect(200)).body;
+    const us = line(run, usId);
+    expect(us.employee_taxes).toMatchObject({ fed: '243.38', ss: '173.60', medicare: '40.60' }); expect(us.net).toBe('2192.42'); expect(us.deductions_total).toBe('350.00');
+    expect(us.deductions.map((d: { code: string; amount: string; employer_amount: string }) => [d.code, d.amount, d.employer_amount])).toEqual([['HEALTH', '200.00', '100.00'], ['K401', '150.00', '75.00']]);
+    const pr = line(run, prId); expect(pr.net).toBe('1203.09'); expect(pr.deductions[0]).toMatchObject({ code: 'GARN', amount: '401.03' }); expect(pr.warnings.join('|')).toMatch(/25% of disposable/);
+    expect(run.totals.employerBenefits).toBe('175.00');
+  });
+  it('posts the approved run to the ledger, pays it and generates the direct-deposit file', async () => {
+    const run = (await api('get', `hcm/payroll/runs/${run3.id}`).expect(200)).body;
+    const ok = (await api('post', `hcm/payroll/runs/${run3.id}/approve`, { version: run.version }).expect(201)).body; expect(ok.journal_id).toBeTruthy();
+    const j = (await ctx.pool.query(`SELECT sum(l.debit)::text AS d, sum(l.credit)::text AS c FROM gl_journal_lines l WHERE l.journal_id = $1`, [ok.journal_id])).rows[0];
+    const er = Number(ok.totals.employerTaxes) + 175; expect(Number(j.d)).toBeCloseTo(Number(ok.totals.gross) + er, 2); expect(j.d).toBe(j.c);
+    expect((await ctx.pool.query(`SELECT count(*)::int AS n FROM gl_events WHERE event_type = 'hcm.payroll.approved' AND source_ref = $1 AND status = 'posted'`, [run3.id])).rows[0].n).toBe(1);
+    await api('post', `hcm/payroll/runs/${run3.id}/pay`, { bankAccountId: bankId }, limited).expect(403);
+    await api('get', `hcm/payroll/runs/${run3.id}/ach`).expect(400); // no bank account chosen and no direct deposit yet
+    await api('put', `hcm/payroll/employees/${usId}/bank`, { routingNumber: '021000022', accountNumber: '000123456789', accountType: 'checking' }).expect(400);
+    const b = (await api('put', `hcm/payroll/employees/${usId}/bank`, { routingNumber: '021000021', accountNumber: '000123456789', accountType: 'checking' }).expect(200)).body; expect(b).toMatchObject({ configured: true, accountLast4: '6789' }); expect(JSON.stringify(b)).not.toContain('000123456789');
+    expect((await ctx.pool.query(`SELECT account_enc FROM hcm_employee_bank`)).rows[0].account_enc).not.toContain('123456789');
+    const ach = (await api('get', `hcm/payroll/runs/${run3.id}/ach?bankAccountId=${bankId}`).expect(200)).body;
+    expect(ach).toMatchObject({ entryCount: 1, totalCredit: 219242, paidByCheck: ['Pia Pay'], filename: `${ok.run_number}.ach` }); expect(ach.text.split('\n')[0]).toMatch(/^101/);
+    const paid = (await api('post', `hcm/payroll/runs/${run3.id}/pay`, { bankAccountId: bankId }).expect(201)).body; expect(paid).toMatchObject({ status: 'paid', amount: '3395.51' });
+    await api('post', `hcm/payroll/runs/${run3.id}/pay`, { bankAccountId: bankId }).expect(409);
+    await expect(ctx.pool.query(`UPDATE hcm_pay_line_deductions SET amount = 1 WHERE run_id = $1`, [run3.id])).rejects.toThrow(/approved run/);
+    expect((await api('get', `hcm/payroll/runs/${run3.id}`).expect(200)).body).toMatchObject({ status: 'paid' });
+    const q3 = (await api('get', 'hcm/payroll/reports/941?year=2026&quarter=3').expect(200)).body; expect(q3.wages).toBe('2650.00'); expect(q3.socialSecurityWages).toBe('2800.00');
+    await api('post', `hcm/payroll/deductions/${(await api('get', `hcm/payroll/employees/${usId}/deductions`).expect(200)).body[0].id}/end`, { endDate: '2026-07-31' }).expect(201);
   });
   it('isolates companies and audits payroll changes', async () => {
     expect((await api('get', 'hcm/payroll/runs', undefined, admin, c2).expect(200)).body).toEqual([]);

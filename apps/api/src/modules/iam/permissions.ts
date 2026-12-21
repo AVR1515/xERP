@@ -144,6 +144,7 @@ export const PERMISSIONS = [
   { code: 'hcm.payroll.read', description: 'View pay runs, tax configuration and payroll filings' },
   { code: 'hcm.payroll.manage', description: 'Configure payroll taxes and employee tax profiles; create and adjust pay runs' },
   { code: 'hcm.payroll.approve', description: 'Approve or void pay runs' },
+  { code: 'hcm.payroll.pay', description: 'Record pay run payments and generate direct-deposit (ACH) files' },
   { code: 'sales.portal.manage', description: 'Link users to customers for the customer portal' },
   { code: 'sales.portal.use', description: 'Use the customer portal: catalog, orders, shipments and invoices of the own customer' },
   { code: 'pos.sales.create', description: 'Ring up point-of-sale sales and sync offline sales' },

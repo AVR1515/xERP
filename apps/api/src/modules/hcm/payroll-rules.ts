@@ -95,11 +95,13 @@ export function underBase(gross: Decimal, ytd: Decimal, base: string): Decimal {
   return Decimal.max(ZERO, Decimal.min(gross, D(base).minus(ytd)));
 }
 
-export interface PayInput { gross: Decimal; frequency: Frequency; region: 'US' | 'PR'; state: string | null; ytdGross: Decimal; profile: TaxProfile; cfg: TaxConfig }
+/** `gross` is total pay; `ficaWages` (default gross) is the base of FICA/FUTA/SUTA/PR contributions and `taxableWages` (default gross) the base of income-tax withholding. `ytdGross` = year-to-date FICA wages. */
+export interface PayInput { gross: Decimal; ficaWages?: Decimal; taxableWages?: Decimal; frequency: Frequency; region: 'US' | 'PR'; state: string | null; ytdGross: Decimal; profile: TaxProfile; cfg: TaxConfig }
 export interface PayResult { employee: PayTaxes; employer: EmployerTaxes; warnings: string[] }
 
 export function calcPayroll(i: PayInput): PayResult {
-  const { gross, cfg, ytdGross, profile } = i; const w: string[] = [];
+  const { cfg, ytdGross, profile } = i; const w: string[] = [];
+  const gross = i.ficaWages ?? i.gross; const taxable = i.taxableWages ?? i.gross;
   const s = (v: Decimal) => r2(v).toFixed(2);
   const ss = r2(underBase(gross, ytdGross, cfg.fica.ssWageBase).times(cfg.fica.ssRate));
   const medicare = r2(gross.times(cfg.fica.medicareRate));
@@ -109,13 +111,13 @@ export function calcPayroll(i: PayInput): PayResult {
   let futa = ZERO; let suta = ZERO; let choferil = ZERO; let sinotEr = ZERO; let fondo = ZERO;
   const st = (i.state ?? '').toUpperCase();
   if (i.region === 'US') {
-    fed = federalWithholding(gross, i.frequency, profile, cfg);
+    fed = federalWithholding(taxable, i.frequency, profile, cfg);
     const rate = cfg.stateWithholding[st];
     if (rate === undefined) w.push(`No state withholding rate configured for ${st || 'the employee state'}; none withheld`);
-    else state = r2(profile.exempt ? ZERO : gross.times(rate).plus(profile.stateExtra));
+    else state = r2(profile.exempt ? ZERO : taxable.times(rate).plus(profile.stateExtra));
     futa = r2(underBase(gross, ytdGross, cfg.futa.wageBase).times(cfg.futa.rate));
   } else {
-    prIncome = prWithholding(gross, i.frequency, profile, cfg);
+    prIncome = prWithholding(taxable, i.frequency, profile, cfg);
     sinot = r2(underBase(gross, ytdGross, cfg.pr.sinotWageBase).times(cfg.pr.sinotEeRate));
     sinotEr = r2(underBase(gross, ytdGross, cfg.pr.sinotWageBase).times(cfg.pr.sinotErRate));
     if (profile.chauffeur) choferil = r2(underBase(gross, ytdGross, cfg.pr.choferilWageBase).times(cfg.pr.choferilErRate));

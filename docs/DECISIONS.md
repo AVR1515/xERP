@@ -25,3 +25,8 @@ El empleado es una entidad propia (`hcm_employees`), no un `md_parties`: el SSN 
 **Contexto:** tasas y bases de impuestos de nómina (federal, estatal, Puerto Rico) cambian cada año.
 **Decisión:** el motor (`payroll-rules.ts`) es puro y recibe una `TaxConfig` guardada por compañía y año (`hcm_tax_years`). Los valores sembrados son iniciales, marcados `verified: false`; el sistema advierte en cada línea cuando falta una tasa (estado, SUTA, Fondo) en vez de asumir cero en silencio. Las líneas de corridas aprobadas son inmutables.
 **Consecuencias:** actualizar un año es un cambio de datos auditado, no un despliegue; el operador es responsable de verificar las cifras.
+
+## ADR-007 — Nómina: aprobación atómica con contabilización
+
+**Decisión:** aprobar una corrida emite primero el evento contable y solo si el asiento queda `posted` la corrida pasa a `approved`; reintentar es seguro porque el evento es idempotente por id de corrida. El pago es un paso separado (`paid`) con su propio evento. Las líneas aprobadas son inmutables (trigger); las correcciones se hacen con una corrida nueva.
+**Consecuencias:** no pueden existir corridas aprobadas sin asiento; la configuración de cuentas es requisito previo y se informa con un error claro.

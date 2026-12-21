@@ -8,6 +8,7 @@ import { amount, contractSchema, isoDate, TERMINATION_TYPES, uuid } from './hcm-
 import { AttendanceService } from './attendance.service';
 import { HcmService } from './hcm.service';
 import { LeaveService } from './leave.service';
+import { PayrollAccountingService } from './payroll-accounting.service';
 import { PayrollService } from './payroll.service';
 
 const opt = (n: number) => z.string().trim().max(n).nullable().optional();
@@ -126,11 +127,15 @@ const configPatch = z.object({
   version: z.number().int().min(1),
 });
 
+const acct = uuid.nullable().optional();
+const settingsInput = z.object({ salaryExpenseAccountId: acct, employerTaxExpenseAccountId: acct, benefitExpenseAccountId: acct, wagesPayableAccountId: acct, taxPayableAccountId: acct });
+const deductionType = z.object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(1).max(80), kind: z.enum(['benefit', 'retirement', 'garnishment', 'other']), taxTreatment: z.enum(['pre_tax', 'pre_tax_income', 'post_tax']), calcMethod: z.enum(['fixed', 'percent']), employerMatchPct: z.string().regex(/^\d{1,4}(\.\d{1,4})?$/).optional(), employerFixed: money.optional(), annualLimit: money.nullable().optional(), liabilityAccountId: uuid, expenseAccountId: uuid.nullable().optional(), status: z.enum(['active', 'inactive']).optional() });
+
 @ApiTags('hcm')
 @ApiBearerAuth()
 @Controller('hcm/payroll')
 export class HcmPayrollController {
-  constructor(private readonly s: PayrollService) {}
+  constructor(private readonly s: PayrollService, private readonly a: PayrollAccountingService) {}
   @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('config') config(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.config(r.companyId!, parse(yearQ, q).year); }
   @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Put('config') updateConfig(@Req() r: AuthedRequest, @Query() q: unknown, @Body() b: unknown) { return this.s.updateConfig(r.companyId!, r.user!, parse(yearQ, q).year, parse(configPatch, b) as never); }
   @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('employees/:id/profile') profile(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.profile(r.companyId!, id); }
@@ -144,4 +149,18 @@ export class HcmPayrollController {
   @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('reports/941') f941(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(quarterQ.extend({ region: z.enum(['US', 'PR']).default('US') }), q); return this.s.form941(r.companyId!, p.year, p.quarter, p.region); }
   @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('reports/annual') annual(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.annualStatements(r.companyId!, parse(yearQ, q).year); }
   @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('reports/pr-quarterly') prQ(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(quarterQ, q); return this.s.prQuarterly(r.companyId!, p.year, p.quarter); }
+  // ---- accounting, deductions, direct deposit, payment ----
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('settings') settings(@Req() r: AuthedRequest) { return this.a.settings(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Put('settings') setSettings(@Req() r: AuthedRequest, @Body() b: unknown) { return this.a.setSettings(r.companyId!, r.user!, parse(settingsInput, b)); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('deduction-types') types(@Req() r: AuthedRequest) { return this.a.types(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Post('deduction-types') createType(@Req() r: AuthedRequest, @Body() b: unknown) { return this.a.createType(r.companyId!, r.user!, parse(deductionType, b)); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Put('deduction-types/:id') updateType(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.a.updateType(r.companyId!, r.user!, id, parse(deductionType.partial().omit({ code: true, kind: true, taxTreatment: true, calcMethod: true }).extend({ version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('employees/:id/deductions') empDeductions(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.a.employeeDeductions(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Post('employees/:id/deductions') addDeduction(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.a.addEmployeeDeduction(r.companyId!, r.user!, id, parse(z.object({ deductionTypeId: uuid, amount: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/), startDate: isoDate, endDate: isoDate.nullable().optional(), note: opt(200) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Post('deductions/:id/end') endDeduction(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.a.endEmployeeDeduction(r.companyId!, r.user!, id, parse(z.object({ endDate: isoDate }), b).endDate); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('employees/:id/bank') bank(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.a.bank(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Put('employees/:id/bank') setBank(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.a.setBank(r.companyId!, r.user!, id, parse(z.object({ routingNumber: z.string().regex(/^\d{9}$/), accountNumber: z.string().regex(/^\d{4,17}$/), accountType: z.enum(['checking', 'savings']) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Delete('employees/:id/bank') removeBank(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.a.removeBank(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.pay') @Post('runs/:id/pay') pay(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.a.pay(r.companyId!, r.user!, id, parse(z.object({ bankAccountId: uuid }), b).bankAccountId); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.pay') @Get('runs/:id/ach') ach(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() q: unknown) { return this.a.ach(r.companyId!, r.user!, id, parse(z.object({ bankAccountId: uuid.optional() }), q).bankAccountId); }
 }
