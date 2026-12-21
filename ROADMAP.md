@@ -177,7 +177,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T8.4** Diseñador visual de plantillas de documentos. · needs: T4.8
 
 ### FASE 9 — Capital humano y nómina (`hcm`)
-- [ ] **T9.1** Empleados, organigrama, puestos, contratos, historial laboral. · needs: Fase 2
+- [x] **T9.1** Empleados, organigrama, puestos, contratos, historial laboral. · needs: Fase 2
 - [ ] **T9.2** Asistencia, turnos, vacaciones, licencias y permisos con acumulación. · needs: T9.1
 - [ ] **T9.3** Nómina EE. UU. federal/estatal (FICA, FUTA/SUTA, retenciones, W-2/W-4, 941) y **Puerto Rico** (Hacienda, Seguro Social, SINOT, Seguro Choferil, Fondo del Seguro, planilla trimestral, 499R-2/W-2PR). · needs: T9.1, T9.2
 - [ ] **T9.4** Contabilización de nómina, pagos (ACH), beneficios y deducciones. · needs: T9.3, T3.4

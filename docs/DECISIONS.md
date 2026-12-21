@@ -16,3 +16,6 @@ Structured JSON logs (pino) with auth headers redacted. CommonJS output for Nest
 ## ADR-004 — UI design language (2026-12-15)
 Neutral grey/white palette, dark slate sidebar, one restrained blue accent; dense tables; no decorative colour.
 Reference patterns: Oracle Fusion / SAP Fiori / Dynamics 365 (left module navigation, global search, entity switcher, KPI row, data tables).
+
+## ADR-005 — Capital humano: datos del empleado (2026-12-21)
+El empleado es una entidad propia (`hcm_employees`), no un `md_parties`: el SSN se cifra con el mismo mecanismo que los terceros (cifrado + índice ciego + últimos 4), pero la compensación y el historial laboral tienen reglas de acceso distintas (`hcm.compensation.*`). El historial es append-only a nivel de base de datos. Los cambios tienen fecha efectiva pero no se aceptan a futuro en v1 (se aplican en el acto), para evitar un estado "programado" que nómina tendría que resolver con fechas.
