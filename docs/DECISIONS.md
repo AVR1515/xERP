@@ -19,3 +19,9 @@ Reference patterns: Oracle Fusion / SAP Fiori / Dynamics 365 (left module naviga
 
 ## ADR-005 — Capital humano: datos del empleado (2026-12-21)
 El empleado es una entidad propia (`hcm_employees`), no un `md_parties`: el SSN se cifra con el mismo mecanismo que los terceros (cifrado + índice ciego + últimos 4), pero la compensación y el historial laboral tienen reglas de acceso distintas (`hcm.compensation.*`). El historial es append-only a nivel de base de datos. Los cambios tienen fecha efectiva pero no se aceptan a futuro en v1 (se aplican en el acto), para evitar un estado "programado" que nómina tendría que resolver con fechas.
+
+## ADR-006 — Cifras fiscales como datos versionados, no como código
+
+**Contexto:** tasas y bases de impuestos de nómina (federal, estatal, Puerto Rico) cambian cada año.
+**Decisión:** el motor (`payroll-rules.ts`) es puro y recibe una `TaxConfig` guardada por compañía y año (`hcm_tax_years`). Los valores sembrados son iniciales, marcados `verified: false`; el sistema advierte en cada línea cuando falta una tasa (estado, SUTA, Fondo) en vez de asumir cero en silencio. Las líneas de corridas aprobadas son inmutables.
+**Consecuencias:** actualizar un año es un cambio de datos auditado, no un despliegue; el operador es responsable de verificar las cifras.

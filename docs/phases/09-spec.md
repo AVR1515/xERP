@@ -28,3 +28,19 @@
 **Permisos**: `hcm.leave.read/request/approve/manage`, `hcm.attendance.read/clock/manage`.
 **UI**: módulo «Tiempo y ausencias» (Mi tiempo, Solicitudes, Hojas de horas, Configuración).
 **Pruebas**: `time.test.ts` (15).
+
+## T9.3 — Nómina EE. UU. y Puerto Rico
+
+**Migración** `0050_hcm_payroll.sql`: `hcm_tax_years` (configuración fiscal por compañía y año, JSON versionado), `hcm_tax_profiles` (W-4 / Hacienda por empleado), `hcm_pay_runs`, `hcm_pay_lines` (las líneas de una corrida aprobada son inmutables por trigger).
+
+**Motor** `payroll-rules.ts` (puro, `decimal.js`, half-even a 2 decimales):
+- Retención federal por el método porcentual anualizado (W-4 2020+): deducción estándar por estado civil, otros ingresos/deducciones, crédito por dependientes, retención adicional, exento.
+- FICA: Seguro Social 6.2 % hasta la base salarial (con acumulado del año), Medicare 1.45 % + 0.9 % adicional sobre $200 000. FUTA 0.6 % sobre los primeros $7 000 (sin reducción de crédito). SUTA por estado (tasa y base configurables).
+- Retención estatal: tasa plana por estado, configurable (sin tasa configurada → advertencia en la línea, nada retenido).
+- Puerto Rico: retención de Hacienda por tramos con exención personal; SINOT (empleado y patrono), Seguro Choferil (patrono, si aplica), Fondo del Seguro (tasa por clasificación, sin configurar → advertencia); sin retención federal ni FUTA.
+- **Las cifras son valores iniciales (`verified: false`) y deben verificarse cada año** con IRS Pub. 15-T, agencias estatales y Hacienda; la UI lo muestra y permite marcarlas como verificadas. No es asesoría legal ni fiscal.
+
+**Corrida**: crea líneas para empleados con contrato de esa frecuencia en el período (asalariado = anual/períodos, prorrateado si ingresa o sale a mitad de período; por hora = horas de asistencia, horas extra semanales a 1.5×); acumulado anual (YTD) de corridas aprobadas; ajuste de otros ingresos en borrador; aprobar (permiso aparte `hcm.payroll.approve`) congela; anular solo borradores; no se permiten períodos solapados.
+**Planillas**: 941 (EE. UU.) y 941-PR, W-2 / W-2PR por empleado (SSN siempre enmascarado), datos de la planilla trimestral de PR (Hacienda, SINOT, Choferil, Fondo, desempleo).
+**Fuera de alcance (T9.4)**: contabilización, pagos ACH, deducciones y beneficios (pre-tax). Fuera de v1: archivos oficiales (EFW2/XML), reducción de crédito FUTA, tablas estatales progresivas, pago de licencias a empleados por hora, correcciones (W-2c).
+**Permisos**: `hcm.payroll.read/manage/approve`. **UI**: módulo «Nómina» (corridas, perfiles, configuración, planillas). **Pruebas**: `payroll.test.ts` (11).

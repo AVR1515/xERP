@@ -8,6 +8,7 @@ import { amount, contractSchema, isoDate, TERMINATION_TYPES, uuid } from './hcm-
 import { AttendanceService } from './attendance.service';
 import { HcmService } from './hcm.service';
 import { LeaveService } from './leave.service';
+import { PayrollService } from './payroll.service';
 
 const opt = (n: number) => z.string().trim().max(n).nullable().optional();
 const email = z.string().trim().toLowerCase().email().max(200).nullable().optional();
@@ -105,4 +106,42 @@ export class HcmAttendanceController {
   @CompanyScoped() @RequirePermission('hcm.attendance.manage') @Put('entries/:id') updateEntry(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.updateEntry(r.companyId!, r.user!, id, parse(z.object({ clockIn: instant.optional(), clockOut: instant.optional(), breakMinutes: z.number().int().min(0).max(720).optional(), note: opt(200) }), b)); }
   @CompanyScoped() @RequirePermission('hcm.attendance.manage') @Delete('entries/:id') removeEntry(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.removeEntry(r.companyId!, r.user!, id); }
   @CompanyScoped() @RequirePermission('hcm.attendance.clock') @Get('timesheet') timesheet(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(z.object({ employeeId: uuid, from: isoDate, to: isoDate }), q); return this.s.timesheet(r.companyId!, r.user!, p.employeeId, p.from, p.to); }
+}
+
+const money = z.string().regex(/^\d{1,12}(\.\d{1,2})?$/, 'an amount with at most two decimals');
+const FREQ = z.enum(['weekly', 'biweekly', 'semimonthly', 'monthly']);
+const runInput = z.object({ frequency: FREQ, periodStart: isoDate, periodEnd: isoDate, payDate: isoDate, employeeIds: z.array(uuid).max(5000).optional() });
+const profileInput = z.object({ filingStatus: z.enum(['single', 'married_joint', 'head_of_household']).optional(), multipleJobs: z.boolean().optional(), dependentsCredit: money.optional(), otherIncome: money.optional(), deductions: money.optional(), extraWithholding: money.optional(), exempt: z.boolean().optional(), stateExtra: money.optional(), prExemption: money.optional(), chauffeur: z.boolean().optional(), version: z.number().int().min(0) });
+const yearQ = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
+const quarterQ = yearQ.extend({ quarter: z.coerce.number().int().min(1).max(4) });
+const rate = z.string().regex(/^\d(\.\d{1,6})?$/);
+const bracket = z.object({ upTo: z.string().regex(/^\d{1,12}(\.\d{1,2})?$/).nullable(), rate });
+const configPatch = z.object({
+  verified: z.boolean().optional(), note: z.string().max(500).optional(),
+  fed: z.object({ standardDeduction: z.record(z.string(), z.string()), brackets: z.record(z.string(), z.array(bracket).min(1).max(12)) }).optional(),
+  fica: z.object({ ssRate: rate, ssWageBase: money, medicareRate: rate, addMedicareRate: rate, addMedicareThreshold: money }).optional(),
+  futa: z.object({ rate, wageBase: money }).optional(),
+  stateWithholding: z.record(z.string(), rate).optional(), suta: z.record(z.string(), z.object({ rate, wageBase: money })).optional(),
+  pr: z.object({ brackets: z.array(bracket).min(1).max(12), sinotEeRate: rate, sinotErRate: rate, sinotWageBase: money, choferilErRate: rate, choferilWageBase: money, fondoErRate: rate.nullable() }).optional(),
+  version: z.number().int().min(1),
+});
+
+@ApiTags('hcm')
+@ApiBearerAuth()
+@Controller('hcm/payroll')
+export class HcmPayrollController {
+  constructor(private readonly s: PayrollService) {}
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('config') config(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.config(r.companyId!, parse(yearQ, q).year); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Put('config') updateConfig(@Req() r: AuthedRequest, @Query() q: unknown, @Body() b: unknown) { return this.s.updateConfig(r.companyId!, r.user!, parse(yearQ, q).year, parse(configPatch, b) as never); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('employees/:id/profile') profile(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.profile(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Put('employees/:id/profile') saveProfile(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.saveProfile(r.companyId!, r.user!, id, parse(profileInput, b)); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('runs') runs(@Req() r: AuthedRequest) { return this.s.runs(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Post('runs') createRun(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createRun(r.companyId!, r.user!, parse(runInput, b)); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('runs/:id') run(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.getRun(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Put('runs/:id/lines/:lineId') adjust(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('lineId', ParseUUIDPipe) lineId: string, @Body() b: unknown) { return this.s.adjustLine(r.companyId!, r.user!, id, lineId, parse(z.object({ regularHours: money.optional(), overtimeHours: money.optional(), otherEarnings: money.optional() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.approve') @Post('runs/:id/approve') approve(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.approve(r.companyId!, r.user!, id, parse(z.object({ version: z.number().int() }), b).version); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.approve') @Post('runs/:id/void') voidRun(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.voidRun(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('reports/941') f941(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(quarterQ.extend({ region: z.enum(['US', 'PR']).default('US') }), q); return this.s.form941(r.companyId!, p.year, p.quarter, p.region); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('reports/annual') annual(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.annualStatements(r.companyId!, parse(yearQ, q).year); }
+  @CompanyScoped() @RequirePermission('hcm.payroll.read') @Get('reports/pr-quarterly') prQ(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(quarterQ, q); return this.s.prQuarterly(r.companyId!, p.year, p.quarter); }
 }
