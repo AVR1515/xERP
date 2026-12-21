@@ -5,7 +5,9 @@ import { parse } from '../../common/validate';
 import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { amount, contractSchema, isoDate, TERMINATION_TYPES, uuid } from './hcm-rules';
+import { AttendanceService } from './attendance.service';
 import { HcmService } from './hcm.service';
+import { LeaveService } from './leave.service';
 
 const opt = (n: number) => z.string().trim().max(n).nullable().optional();
 const email = z.string().trim().toLowerCase().email().max(200).nullable().optional();
@@ -44,4 +46,63 @@ export class HcmController {
   @CompanyScoped() @RequirePermission('hcm.compensation.manage') @Post('employees/:id/rehire') rehire(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) {
     return this.s.rehire(r.companyId!, r.user!, id, parse(z.object({ hireDate: isoDate, departmentId: uuid.nullable().optional(), positionId: uuid.nullable().optional(), managerId: uuid.nullable().optional(), branchId: uuid.nullable().optional(), contract: contractSchema }), b));
   }
+}
+
+const tiers = z.array(z.object({ fromMonths: z.number().int().min(0).max(1200), hoursPerMonth: z.string().regex(/^\d{1,3}(\.\d{1,4})?$/) })).max(10);
+const hours = z.string().regex(/^\d{1,4}(\.\d{1,2})?$/);
+const signedHours = z.string().regex(/^-?\d{1,4}(\.\d{1,2})?$/);
+const leaveType = z.object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(1).max(80), paid: z.boolean().optional(), accrues: z.boolean().optional(), maxBalance: hours.nullable().optional(), carryoverMax: hours.nullable().optional(), allowNegative: z.boolean().optional(), requiresApproval: z.boolean().optional(), waitingMonths: z.number().int().min(0).max(120).optional(), status: z.enum(['active', 'inactive']).optional(), tiers: tiers.optional() });
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'a month (YYYY-MM)');
+
+@ApiTags('hcm')
+@ApiBearerAuth()
+@Controller('hcm/leave')
+export class HcmLeaveController {
+  constructor(private readonly s: LeaveService) {}
+  @CompanyScoped() @RequirePermission('hcm.leave.read') @Get('types') types(@Req() r: AuthedRequest) { return this.s.types(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.leave.manage') @Post('types') createType(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createType(r.companyId!, r.user!, parse(leaveType, b)); }
+  @CompanyScoped() @RequirePermission('hcm.leave.manage') @Post('types/seed') seed(@Req() r: AuthedRequest) { return this.s.seedTypes(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('hcm.leave.manage') @Put('types/:id') updateType(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.updateType(r.companyId!, r.user!, id, parse(leaveType.partial().extend({ version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.leave.read') @Get('employees/:id/balances') balances(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.balances(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.leave.read') @Get('employees/:id/ledger') ledger(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() q: unknown) { return this.s.ledger(r.companyId!, id, parse(z.object({ leaveTypeId: uuid.optional() }), q).leaveTypeId); }
+  @CompanyScoped() @RequirePermission('hcm.leave.manage') @Post('accrue') accrue(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.accrue(r.companyId!, r.user!, parse(z.object({ month }), b).month); }
+  @CompanyScoped() @RequirePermission('hcm.leave.manage') @Post('adjustments') adjust(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.adjust(r.companyId!, r.user!, parse(z.object({ employeeId: uuid, leaveTypeId: uuid, hours: signedHours, note: z.string().trim().min(1).max(300), date: isoDate.optional() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.leave.read') @Get('holidays') holidays(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.holidays(r.companyId!, parse(z.object({ year: z.coerce.number().int().min(2000).max(2100).optional() }), q).year); }
+  @CompanyScoped() @RequirePermission('hcm.leave.manage') @Post('holidays/seed') seedHolidays(@Req() r: AuthedRequest, @Body() b: unknown) { const p = parse(z.object({ year: z.number().int().min(2000).max(2100), region: z.enum(['US', 'PR']) }), b); return this.s.seedHolidays(r.companyId!, r.user!, p.year, p.region); }
+  @CompanyScoped() @RequirePermission('hcm.leave.manage') @Post('holidays') addHoliday(@Req() r: AuthedRequest, @Body() b: unknown) { const p = parse(z.object({ date: isoDate, name: z.string().trim().min(1).max(80) }), b); return this.s.addHoliday(r.companyId!, r.user!, p.date, p.name); }
+  @CompanyScoped() @RequirePermission('hcm.leave.manage') @Delete('holidays/:id') removeHoliday(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.removeHoliday(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.leave.read') @Get('requests') requests(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.requests(r.companyId!, parse(z.object({ status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional(), employeeId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional() }), q)); }
+  @CompanyScoped() @RequirePermission('hcm.leave.read') @Get('calendar') calendar(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(z.object({ from: isoDate, to: isoDate }), q); return this.s.calendar(r.companyId!, p.from, p.to); }
+  @CompanyScoped() @RequirePermission('hcm.leave.request') @Post('requests') create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(z.object({ employeeId: uuid.optional(), leaveTypeId: uuid, startDate: isoDate, endDate: isoDate, hours: hours.optional(), reason: opt(500) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.leave.approve') @Post('requests/:id/decision') decide(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.decide(r.companyId!, r.user!, id, parse(z.object({ approve: z.boolean(), note: opt(500), version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.leave.request') @Post('requests/:id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.cancel(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.leave.request') @Get('me') async me(@Req() r: AuthedRequest) {
+    const e = await this.s.myEmployee(r.companyId!, r.user!.id);
+    if (!e) return { linked: false, balances: [], requests: [] };
+    return { linked: true, employeeId: e.id, balances: await this.s.balances(r.companyId!, e.id), requests: await this.s.requests(r.companyId!, { employeeId: e.id }) };
+  }
+}
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'a time (HH:MM)');
+const shift = z.object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(1).max(80), startTime: time, endTime: time, breakMinutes: z.number().int().min(0).max(719).optional(), days: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(), status: z.enum(['active', 'inactive']).optional() });
+const instant = z.string().datetime({ offset: true });
+
+@ApiTags('hcm')
+@ApiBearerAuth()
+@Controller('hcm/attendance')
+export class HcmAttendanceController {
+  constructor(private readonly s: AttendanceService) {}
+  @CompanyScoped() @RequirePermission('hcm.attendance.read') @Get('shifts') shifts(@Req() r: AuthedRequest) { return this.s.shifts(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.manage') @Post('shifts') createShift(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createShift(r.companyId!, r.user!, parse(shift, b)); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.manage') @Put('shifts/:id') updateShift(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.updateShift(r.companyId!, r.user!, id, parse(shift.partial().extend({ version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.manage') @Post('shifts/assign') assign(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.assign(r.companyId!, r.user!, parse(z.object({ employeeId: uuid, shiftId: uuid, fromDate: isoDate }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.read') @Get('employees/:id/shifts') assignments(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.assignments(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.clock') @Get('me') me(@Req() r: AuthedRequest) { return this.s.myStatus(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.clock') @Post('clock-in') clockIn(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.clockIn(r.companyId!, r.user!, parse(z.object({ note: opt(200) }), b ?? {}).note); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.clock') @Post('clock-out') clockOut(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.clockOut(r.companyId!, r.user!, parse(z.object({ breakMinutes: z.number().int().min(0).max(720).optional() }), b ?? {}).breakMinutes); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.read') @Get('now') now(@Req() r: AuthedRequest) { return this.s.now(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.manage') @Post('entries') addEntry(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.addEntry(r.companyId!, r.user!, parse(z.object({ employeeId: uuid, clockIn: instant, clockOut: instant, breakMinutes: z.number().int().min(0).max(720).optional(), note: opt(200) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.manage') @Put('entries/:id') updateEntry(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.updateEntry(r.companyId!, r.user!, id, parse(z.object({ clockIn: instant.optional(), clockOut: instant.optional(), breakMinutes: z.number().int().min(0).max(720).optional(), note: opt(200) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.manage') @Delete('entries/:id') removeEntry(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.removeEntry(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.attendance.clock') @Get('timesheet') timesheet(@Req() r: AuthedRequest, @Query() q: unknown) { const p = parse(z.object({ employeeId: uuid, from: isoDate, to: isoDate }), q); return this.s.timesheet(r.companyId!, r.user!, p.employeeId, p.from, p.to); }
 }

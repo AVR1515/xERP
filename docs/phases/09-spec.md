@@ -12,3 +12,19 @@
 - **UI** («Capital humano», atajo `f`): empleados (filtro por estado, tabla exportable), ficha con historial y contratos (acciones: transferir/ascender, cambiar pago, dar de baja, mostrar SSN), organigrama navegable y puestos.
 - **Pruebas** `modules/hcm/hcm.test.ts` (12): reglas (SSN, ciclos, árbol, contratos) y API completa (contratación, privacidad, historial inmutable, ciclos, bajas con reasignación, reingreso, aislamiento entre empresas y SSN único por empresa).
 - Fuera de alcance (v1): cambios con fecha futura (se aplican hoy o con fecha pasada), documentos adjuntos del empleado, desactivar automáticamente el usuario al dar de baja, campos de EE. UU./PR específicos de nómina (W-4, retenciones: T9.3).
+
+## T9.2 — Asistencia, turnos, vacaciones y licencias
+
+**Migración** `0049_hcm_time.sql`: `hcm_leave_types` + `hcm_leave_tiers` (horas por mes según antigüedad), `hcm_leave_ledger` (libro mayor **append-only**; índice único por empleado+tipo+mes hace la acumulación idempotente), `hcm_leave_requests`, `hcm_holidays`, `hcm_shifts`, `hcm_shift_assignments`, `hcm_time_entries`.
+
+**Reglas**
+- Acumulación mensual (`POST hcm/leave/accrue {month}`): solo meses completados; prorrateo por días empleados, escalado por jornada semanal (máx. 40 h), redondeo half-even a 2 decimales, respetando el tope (`max_balance`) y el período de espera.
+- Solicitudes: el servidor calcula las horas (días laborables lun–vie menos feriados × horas semanales/5); valida solapes, saldo (incl. pendientes), elegibilidad; no se puede aprobar la propia solicitud; tipos sin aprobación se aprueban solos; cancelar una aprobada genera un asiento de reversión.
+- Feriados: carga de calendario US/PR (incl. Viernes Santo). **Lista de ejemplo: debe revisarse con asesoría legal.**
+- Política inicial sembrada (VAC 6.67 h/mes → 10 tras 60 meses, SICK 8 h/mes, UNPAID) = **ejemplo, no asesoría legal**.
+- Asistencia: marcar entrada/salida por usuario vinculado (una entrada abierta por empleado), `work_date` en zona horaria de la compañía, registros manuales/correcciones auditados con borrado lógico.
+- Hoja de horas: programado vs trabajado, tardanzas (gracia 5 min), horas extra semanales >40 h solo para no exentos (FLSA), ausencias aprobadas y faltas.
+
+**Permisos**: `hcm.leave.read/request/approve/manage`, `hcm.attendance.read/clock/manage`.
+**UI**: módulo «Tiempo y ausencias» (Mi tiempo, Solicitudes, Hojas de horas, Configuración).
+**Pruebas**: `time.test.ts` (15).
