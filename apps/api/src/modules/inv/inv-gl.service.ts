@@ -88,13 +88,16 @@ export class InvGlService {
     const cur = (await this.q('SELECT base_currency FROM org_companies WHERE id = $1', [companyId]))[0].base_currency as string;
     const rows = await this.q(`SELECT e.id, e.entry_no, e.kind, e.entry_date, e.value, e.variance, e.memo, p.sku, COALESCE(v.method = 'standard', false) AS is_standard,
         COALESCE((SELECT t.code = 'VENDOR_RETURN' FROM inv_stock_moves m JOIN inv_movement_types t ON t.id = m.movement_type_id WHERE m.id = e.move_id), false) AS vendor_return,
+        COALESCE((SELECT t.code = 'PRODUCTION_ISSUE' FROM inv_stock_moves m JOIN inv_movement_types t ON t.id = m.movement_type_id WHERE m.id = e.move_id), false) AS prod_issue,
+        COALESCE((SELECT t.code = 'PRODUCTION_RECEIPT' FROM inv_stock_moves m JOIN inv_movement_types t ON t.id = m.movement_type_id WHERE m.id = e.move_id), false) AS prod_receipt,
         COALESCE((SELECT t.code = 'CUSTOMER_RETURN' FROM inv_stock_moves m JOIN inv_movement_types t ON t.id = m.movement_type_id WHERE m.id = e.move_id), false) AS customer_return
       FROM inv_cost_entries e JOIN md_products p ON p.id = e.product_id LEFT JOIN inv_product_valuation v ON v.product_id = e.product_id
       WHERE e.id IN (SELECT e.id ${PENDING}) ORDER BY e.entry_no LIMIT $2`, [companyId, limit]);
+    accounts.wip = ((await this.q('SELECT wip_account_id FROM mfg_settings WHERE company_id = $1', [companyId]))[0]?.wip_account_id as string | null | undefined) ?? null;
     let posted = 0, failed = 0;
     for (const e of rows) {
       const memo = `Inventory ${e.kind} · ${e.sku}${e.memo ? ` · ${e.memo}` : ''}`;
-      const lines = entryLines({ kind: e.kind, value: D(e.value).toFixed(2), variance: D(e.variance).toFixed(2), isStandard: e.is_standard, returnToVendor: e.vendor_return, returnFromCustomer: e.customer_return }, accounts, memo);
+      const lines = entryLines({ kind: e.kind, value: D(e.value).toFixed(2), variance: D(e.variance).toFixed(2), isStandard: e.is_standard, returnToVendor: e.vendor_return, returnFromCustomer: e.customer_return, productionIssue: e.prod_issue, productionReceipt: e.prod_receipt }, accounts, memo);
       if (!lines || !balanced(lines)) { failed++; continue; }
       try {
         const ev = await this.posting.emit(companyId, { eventType: EVENT, sourceModule: 'inv', sourceRef: e.id, date: day(e.entry_date), currency: cur, payload: { entryId: e.id, kind: e.kind, _journal: { description: memo, lines } } });

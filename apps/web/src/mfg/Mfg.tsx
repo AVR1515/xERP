@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { request, useSession } from '../api/session';
 import { useI18n } from '../i18n';
-import { Modal, money } from '../procurement/common';
+import { d10, Modal, money } from '../procurement/common';
 import { DataTable } from '../shell/DataTable';
 import { SelectField, TextField } from '../shell/forms';
 
@@ -120,6 +120,74 @@ function RoutingsTab({ can }: { can: (p: string) => boolean }) {
   );
 }
 
+
+interface Order { id: string; number: string; sku: string; product_name: string; product_id: string; quantity: string; qty_good: string; qty_scrap: string; status: string; planned_end: string | null; version: number }
+interface OrderDetail extends Order { material_value: string; received_value: string; materials: { id: string; sku: string; name: string; qty_required: string; qty_issued: string; qty_scrapped: string }[]; ops: { id: string; seq: number; name: string; work_center: string; qty_good: string; actual_minutes: string; status: string }[]; outputs: { id: string; sku: string; qty_planned: string; qty_received: string }[]; events: { id: string; kind: string; event_date: string; sku: string | null; qty: string | null; value: string | null; memo: string | null }[] }
+interface Loc { id: string; code: string; name: string; warehouse_code: string; is_storable: boolean }
+const n6 = (v: string) => Number(v);
+
+function OrderForm({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n(); const qc = useQueryClient(); const products = useGet<Product[]>('mfg-products', '/api/v1/catalog/products'); const locs = useGet<Loc[]>('mfg-locs', '/api/v1/inv/locations');
+  const boms = useGet<Bom[]>('mfg-active', '/api/v1/mfg/boms?status=active');
+  const [f, setF] = useState({ productId: '', quantity: '10', plannedEnd: '', sourceLocationId: '', outputLocationId: '' }); const [bad, setBad] = useState<string | null>(null);
+  const making = (boms.data ?? []).map((b) => ({ value: b.product_id, label: `${b.sku} · ${b.product_name}` })); const lopts = [{ value: '', label: '—' }, ...(locs.data ?? []).filter((l) => l.is_storable).map((l) => ({ value: l.id, label: `${l.warehouse_code} · ${l.code}` }))];
+  const save = async () => { setBad(null); try { await request('POST', '/api/v1/mfg/orders', { ...f, plannedEnd: f.plannedEnd || null }); void qc.invalidateQueries({ queryKey: ['mfg-orders'] }); onClose(); } catch (e) { setBad(err(e)); } };
+  void products;
+  return (
+    <Modal title={t('mfg.newOrder')} onClose={onClose}>
+      {bad && <div className="alert alert-error">{bad}</div>}
+      <SelectField label={t('mfg.product')} value={f.productId} onChange={(v) => setF({ ...f, productId: v })} options={[{ value: '', label: '—' }, ...making]} />
+      <TextField label={t('mfg.orderQty')} value={f.quantity} onChange={(v) => setF({ ...f, quantity: v })} />
+      <TextField label={t('mfg.plannedEnd')} value={f.plannedEnd} onChange={(v) => setF({ ...f, plannedEnd: v })} />
+      <SelectField label={t('mfg.sourceLoc')} value={f.sourceLocationId} onChange={(v) => setF({ ...f, sourceLocationId: v })} options={lopts} />
+      <SelectField label={t('mfg.outputLoc')} value={f.outputLocationId} onChange={(v) => setF({ ...f, outputLocationId: v })} options={lopts} />
+      <button className="btn btn-primary" disabled={!f.productId || !f.sourceLocationId || !f.outputLocationId} onClick={() => void save()}>{t('inv.save')}</button>
+    </Modal>
+  );
+}
+
+function OrdersTab({ can }: { can: (p: string) => boolean }) {
+  const { t } = useI18n(); const qc = useQueryClient(); const orders = useGet<Order[]>('mfg-orders', '/api/v1/mfg/orders'); const [form, setForm] = useState(false); const [open, setOpen] = useState<string | null>(null);
+  const d = useGet<OrderDetail>('mfg-order', `/api/v1/mfg/orders/${open}`, !!open); const [bad, setBad] = useState<string | null>(null); const [good, setGood] = useState(''); const [scrap, setScrap] = useState(''); const [back, setBack] = useState(true);
+  const o = d.data; const base = `/api/v1/mfg/orders/${open}`;
+  const act = async (fn: () => Promise<unknown>) => { setBad(null); try { await fn(); await qc.invalidateQueries({ queryKey: ['mfg-orders'] }); await qc.invalidateQueries({ queryKey: ['mfg-order'] }); } catch (e) { setBad(err(e)); } };
+  const live = o && (o.status === 'released' || o.status === 'in_progress'); const exec = can('mfg.orders.execute');
+  return (
+    <>
+      {can('mfg.orders.manage') && <div style={{ marginBottom: 8 }}><button className="btn btn-primary" onClick={() => setForm(true)}>{t('mfg.newOrder')}</button></div>}
+      <section className="panel" style={{ padding: 16 }}>
+        <DataTable rows={orders.data ?? []} rowKey={(r) => r.id} exportName="production-orders" columns={[
+          { id: 'n', header: '#', value: (r) => r.number, render: (r) => <button className="btn-link" onClick={() => setOpen(r.id)}>{r.number}</button> }, { id: 'p', header: t('mfg.product'), value: (r) => r.sku, format: (r) => `${r.sku} · ${r.product_name}` },
+          { id: 'q', header: t('mfg.orderQty'), value: (r) => n6(r.quantity), align: 'right' }, { id: 'g', header: t('mfg.good'), value: (r) => n6(r.qty_good), align: 'right' }, { id: 'e', header: t('mfg.plannedEnd'), value: (r) => r.planned_end ?? '' },
+          { id: 's', header: t('hcm.status'), value: (r) => r.status, render: (r) => <span className={`badge${r.status === 'completed' ? ' badge-active' : ''}`}>{t(k(`mfg.os.${r.status}`))}</span> },
+        ]} />
+      </section>
+      {form && <OrderForm onClose={() => setForm(false)} />}
+      {open && o && <Modal title={`${o.number} · ${o.sku} × ${n6(o.quantity)}`} onClose={() => setOpen(null)} wide>
+        {bad && <div className="alert alert-error">{bad}</div>}
+        <p className="muted">{t(k(`mfg.os.${o.status}`))} · {t('mfg.good')} {n6(o.qty_good)} · {t('mfg.scrapQty')} {n6(o.qty_scrap)} · {t('mfg.matValue')} ${money(o.material_value)} · {t('mfg.recValue')} ${money(o.received_value)}</p>
+        {o.materials.length > 0 && <table className="data-table" style={{ width: '100%' }}><thead><tr><th>{t('mfg.component')}</th><th style={{ textAlign: 'right' }}>{t('mfg.required')}</th><th style={{ textAlign: 'right' }}>{t('mfg.issued')}</th><th style={{ textAlign: 'right' }}>{t('mfg.scrapQty')}</th><th /></tr></thead>
+          <tbody>{o.materials.map((m) => { const left = n6(m.qty_required) - n6(m.qty_issued); return <tr key={m.id}><td>{m.sku} · {m.name}</td><td style={{ textAlign: 'right' }}>{n6(m.qty_required)}</td><td style={{ textAlign: 'right' }}>{n6(m.qty_issued)}</td><td style={{ textAlign: 'right' }}>{n6(m.qty_scrapped)}</td>
+            <td>{live && exec && left > 0 && <button className="btn btn-small" onClick={() => void act(() => request('POST', `${base}/issue`, { lines: [{ materialId: m.id, quantity: String(Number(left.toFixed(6))) }] }))}>{t('mfg.issueRest')}</button>}</td></tr>; })}</tbody></table>}
+        {o.ops.length > 0 && <><h3>{t('mfg.operations')}</h3><table className="data-table" style={{ width: '100%' }}><tbody>{o.ops.map((x) => <tr key={x.id}><td>{x.seq}</td><td>{x.name}</td><td>{x.work_center}</td><td style={{ textAlign: 'right' }}>{n6(x.qty_good)} / {n6(o.quantity)}</td><td style={{ textAlign: 'right' }}>{n6(x.actual_minutes)} min</td>
+          <td>{live && exec && x.status !== 'done' && <button className="btn btn-small" onClick={() => void act(() => request('POST', `${base}/ops/${x.id}/progress`, { goodQuantity: String(n6(o.quantity) - n6(x.qty_good)) }))}>{t('mfg.finishOp')}</button>}</td></tr>)}</tbody></table></>}
+        {o.outputs.length > 0 && <p className="muted">{t('mfg.byproducts')}: {o.outputs.map((x) => `${x.sku} ${n6(x.qty_received)}/${n6(x.qty_planned)}`).join(' · ')}</p>}
+        {live && exec && <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginTop: 8 }}>
+          <TextField label={t('mfg.good')} value={good} onChange={setGood} /><TextField label={t('mfg.scrapQty')} value={scrap} onChange={setScrap} />
+          <label style={{ display: 'flex', gap: 4 }}><input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} />{t('mfg.backflush')}</label>
+          <button className="btn btn-primary" disabled={!good} onClick={() => void act(async () => { await request('POST', `${base}/report`, { goodQuantity: good, ...(scrap ? { scrapQuantity: scrap } : {}), backflush: back }); setGood(''); setScrap(''); })}>{t('mfg.reportOutput')}</button>
+          {o.status === 'in_progress' && <button className="btn" onClick={() => void act(() => request('POST', `${base}/complete`))}>{t('mfg.complete')}</button>}
+        </div>}
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          {o.status === 'draft' && can('mfg.orders.manage') && <button className="btn btn-primary" onClick={() => void act(() => request('POST', `${base}/release`))}>{t('mfg.release')}</button>}
+          {(o.status === 'draft' || o.status === 'released') && can('mfg.orders.manage') && <button className="btn" onClick={() => void act(() => request('POST', `${base}/cancel`))}>{t('mfg.cancelOrder')}</button>}
+        </div>
+        <h3>{t('mfg.history')}</h3><table className="data-table" style={{ width: '100%' }}><tbody>{o.events.map((e) => <tr key={e.id}><td>{d10(e.event_date)}</td><td>{t(k(`mfg.ev.${e.kind}`))}</td><td>{e.sku ?? ''}</td><td style={{ textAlign: 'right' }}>{e.qty ? n6(e.qty) : ''}</td><td style={{ textAlign: 'right' }}>{e.value ? money(e.value) : ''}</td><td className="muted">{e.memo ?? ''}</td></tr>)}</tbody></table>
+      </Modal>}
+    </>
+  );
+}
+
 function WorkCentersTab({ can }: { can: (p: string) => boolean }) {
   const { t } = useI18n(); const qc = useQueryClient(); const wcs = useGet<WorkCenter[]>('mfg-wcs', '/api/v1/mfg/work-centers'); const [bad, setBad] = useState<string | null>(null);
   const [f, setF] = useState({ code: '', name: '', capacityHoursDay: '8', efficiencyPct: '100', laborRateHour: '0', overheadRateHour: '0' });
@@ -139,12 +207,12 @@ function WorkCentersTab({ can }: { can: (p: string) => boolean }) {
 }
 
 export function Mfg() {
-  const { t } = useI18n(); const { me } = useSession(); const can = (p: string) => !!me?.permissions.includes(p); const [tab, setTab] = useState<'boms' | 'routings' | 'wc'>('boms');
+  const { t } = useI18n(); const { me } = useSession(); const can = (p: string) => !!me?.permissions.includes(p); const [tab, setTab] = useState<'boms' | 'routings' | 'wc' | 'orders'>(can('mfg.orders.read') ? 'orders' : 'boms');
   return (
     <>
       <div className="page-head"><div><div className="breadcrumb">{t('nav.operations')}</div><h1>{t('nav.mfg')}</h1></div></div>
-      <div className="tabs"><button className={`tab${tab === 'boms' ? ' active' : ''}`} onClick={() => setTab('boms')}>{t('mfg.boms')}</button><button className={`tab${tab === 'routings' ? ' active' : ''}`} onClick={() => setTab('routings')}>{t('mfg.routings')}</button><button className={`tab${tab === 'wc' ? ' active' : ''}`} onClick={() => setTab('wc')}>{t('mfg.workCenters')}</button></div>
-      {tab === 'boms' && <BomsTab can={can} />}{tab === 'routings' && <RoutingsTab can={can} />}{tab === 'wc' && <WorkCentersTab can={can} />}
+      <div className="tabs">{can('mfg.orders.read') && <button className={`tab${tab === 'orders' ? ' active' : ''}`} onClick={() => setTab('orders')}>{t('mfg.orders')}</button>}<button className={`tab${tab === 'boms' ? ' active' : ''}`} onClick={() => setTab('boms')}>{t('mfg.boms')}</button><button className={`tab${tab === 'routings' ? ' active' : ''}`} onClick={() => setTab('routings')}>{t('mfg.routings')}</button><button className={`tab${tab === 'wc' ? ' active' : ''}`} onClick={() => setTab('wc')}>{t('mfg.workCenters')}</button></div>
+      {tab === 'orders' && <OrdersTab can={can} />}{tab === 'boms' && <BomsTab can={can} />}{tab === 'routings' && <RoutingsTab can={can} />}{tab === 'wc' && <WorkCentersTab can={can} />}
     </>
   );
 }

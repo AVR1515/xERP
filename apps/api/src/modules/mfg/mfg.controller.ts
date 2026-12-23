@@ -6,10 +6,13 @@ import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { bomLineIn, qty, routingOpIn, uuid } from './bom-rules';
 import { MfgService } from './mfg.service';
+import { OrderService } from './order.service';
+import { issueIn, orderIn, progressIn, reportIn } from './order-rules';
 
 const eff = z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).refine((v) => Number(v) > 0 && Number(v) <= 200, 'between 0 and 200');
 const cap = z.string().regex(/^\d{1,2}(\.\d{1,2})?$/).refine((v) => Number(v) > 0 && Number(v) <= 24, 'between 0 and 24');
 const rate = z.string().regex(/^\d{1,10}(\.\d{1,4})?$/);
+const outputIn = z.object({ productId: uuid, quantity: qty });
 const note = z.string().trim().max(300).nullable().optional();
 
 @ApiTags('mfg')
@@ -25,8 +28,8 @@ export class MfgController {
   @CompanyScoped() @RequirePermission('mfg.bom.read') @Get('boms/explode') explode(@Req() r: AuthedRequest, @Query() q: unknown) { const x = parse(z.object({ productId: uuid, quantity: qty.default('1') }), q); return this.s.explode(r.companyId!, x.productId, x.quantity); }
   @CompanyScoped() @RequirePermission('mfg.bom.read') @Get('boms/where-used/:productId') where(@Req() r: AuthedRequest, @Param('productId', ParseUUIDPipe) id: string) { return this.s.whereUsed(r.companyId!, id); }
   @CompanyScoped() @RequirePermission('mfg.bom.read') @Get('boms/:id') bom(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.bom(r.companyId!, id); }
-  @CompanyScoped() @RequirePermission('mfg.bom.manage') @Post('boms') createBom(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createBom(r.companyId!, r.user!, parse(z.object({ productId: uuid, description: note, baseQuantity: qty.optional(), routingId: uuid.nullable().optional(), lines: z.array(bomLineIn).max(500) }), b)); }
-  @CompanyScoped() @RequirePermission('mfg.bom.manage') @Put('boms/:id') updateBom(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.updateBom(r.companyId!, r.user!, id, parse(z.object({ description: note, baseQuantity: qty.optional(), routingId: uuid.nullable().optional(), lines: z.array(bomLineIn).max(500).optional(), version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('mfg.bom.manage') @Post('boms') createBom(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createBom(r.companyId!, r.user!, parse(z.object({ productId: uuid, description: note, baseQuantity: qty.optional(), routingId: uuid.nullable().optional(), lines: z.array(bomLineIn).max(500), outputs: z.array(outputIn).max(50).optional() }), b)); }
+  @CompanyScoped() @RequirePermission('mfg.bom.manage') @Put('boms/:id') updateBom(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.updateBom(r.companyId!, r.user!, id, parse(z.object({ description: note, baseQuantity: qty.optional(), routingId: uuid.nullable().optional(), lines: z.array(bomLineIn).max(500).optional(), outputs: z.array(outputIn).max(50).optional(), version: z.number().int() }), b)); }
   @CompanyScoped() @RequirePermission('mfg.bom.release') @Post('boms/:id/release') release(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.releaseBom(r.companyId!, r.user!, id, parse(z.object({ version: z.number().int() }), b)); }
   @CompanyScoped() @RequirePermission('mfg.bom.release') @Post('boms/:id/retire') retire(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.retireBom(r.companyId!, r.user!, id); }
   @CompanyScoped() @RequirePermission('mfg.bom.manage') @Post('boms/:id/new-version') newVersion(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.newVersion(r.companyId!, r.user!, id); }
@@ -38,4 +41,23 @@ export class MfgController {
   @CompanyScoped() @RequirePermission('mfg.routing.manage') @Post('routings') createRouting(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createRouting(r.companyId!, r.user!, parse(z.object({ productId: uuid, description: note, ops: z.array(routingOpIn).max(100) }), b)); }
   @CompanyScoped() @RequirePermission('mfg.routing.manage') @Put('routings/:id') updateRouting(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.updateRouting(r.companyId!, r.user!, id, parse(z.object({ description: note, ops: z.array(routingOpIn).max(100).optional(), version: z.number().int() }), b)); }
   @CompanyScoped() @RequirePermission('mfg.bom.release') @Post('routings/:id/release') releaseRouting(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.releaseRouting(r.companyId!, r.user!, id); }
+}
+
+@ApiTags('mfg')
+@ApiBearerAuth()
+@Controller('mfg/orders')
+export class MfgOrderController {
+  constructor(private readonly s: OrderService) {}
+  @CompanyScoped() @RequirePermission('mfg.orders.read') @Get() list(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.list(r.companyId!, parse(z.object({ status: z.enum(['draft', 'released', 'in_progress', 'completed', 'cancelled']).optional() }), q).status); }
+  @CompanyScoped() @RequirePermission('mfg.orders.read') @Get('settings') settings(@Req() r: AuthedRequest) { return this.s.settings(r.companyId!); }
+  @CompanyScoped() @RequirePermission('mfg.orders.manage') @Put('settings') setSettings(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.setSettings(r.companyId!, r.user!, parse(z.object({ wipAccountId: uuid.nullable() }), b).wipAccountId); }
+  @CompanyScoped() @RequirePermission('mfg.orders.read') @Get(':id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('mfg.orders.manage') @Post() create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(orderIn, b)); }
+  @CompanyScoped() @RequirePermission('mfg.orders.manage') @Put(':id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(orderIn.pick({ quantity: true, plannedStart: true, plannedEnd: true, notes: true }).partial().extend({ version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('mfg.orders.manage') @Post(':id/release') release(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.release(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('mfg.orders.execute') @Post(':id/issue') issue(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.issue(r.companyId!, r.user!, id, parse(issueIn, b)); }
+  @CompanyScoped() @RequirePermission('mfg.orders.execute') @Post(':id/report') report(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.report(r.companyId!, r.user!, id, parse(reportIn, b)); }
+  @CompanyScoped() @RequirePermission('mfg.orders.execute') @Post(':id/ops/:opId/progress') progress(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('opId', ParseUUIDPipe) opId: string, @Body() b: unknown) { return this.s.progress(r.companyId!, r.user!, id, opId, parse(progressIn, b)); }
+  @CompanyScoped() @RequirePermission('mfg.orders.execute') @Post(':id/complete') complete(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.complete(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('mfg.orders.manage') @Post(':id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.cancel(r.companyId!, r.user!, id); }
 }

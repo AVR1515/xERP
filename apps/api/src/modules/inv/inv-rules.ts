@@ -9,6 +9,8 @@ export const SYSTEM_MOVEMENT_TYPES: { code: string; name: string; direction: Dir
   { code: 'ADJUSTMENT', name: 'Stock adjustment', direction: 'adjust' },
   { code: 'VENDOR_RETURN', name: 'Return to vendor', direction: 'out' },
   { code: 'CUSTOMER_RETURN', name: 'Return from customer', direction: 'in' },
+  { code: 'PRODUCTION_ISSUE', name: 'Issue to production', direction: 'out' },
+  { code: 'PRODUCTION_RECEIPT', name: 'Receipt from production', direction: 'in' },
   { code: 'TRANSFER_OUT', name: 'Transfer out', direction: 'transfer' },
   { code: 'TRANSFER_IN', name: 'Transfer in', direction: 'transfer' },
 ];

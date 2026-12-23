@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 
-export interface GlAccounts { inventory: string; cogs: string; grni: string; adjustment: string; ppv: string; revaluation: string }
-export interface CostEntry { kind: string; value: string; variance: string; isStandard: boolean; returnToVendor?: boolean; returnFromCustomer?: boolean }
+export interface GlAccounts { wip?: string | null; inventory: string; cogs: string; grni: string; adjustment: string; ppv: string; revaluation: string }
+export interface CostEntry { kind: string; value: string; variance: string; isStandard: boolean; returnToVendor?: boolean; returnFromCustomer?: boolean; productionIssue?: boolean; productionReceipt?: boolean }
 export interface JournalLine { accountId: string; debit?: string; credit?: string; description?: string }
 
 const abs = (v: string) => new Decimal(v).abs();
@@ -18,9 +18,11 @@ export function entryLines(e: CostEntry, a: GlAccounts, memo: string): JournalLi
   const cr = (accountId: string, d: Decimal) => { if (d.gt(0)) lines.push({ accountId, credit: f(d), description: memo }); };
   switch (e.kind) {
     case 'receipt':
+      if (e.productionReceipt) { if (!a.wip) return null; dr(a.inventory, v); if (x.gt(0)) dr(a.ppv, x); else cr(a.ppv, x.abs()); cr(a.wip, v.plus(x)); break; }
       dr(a.inventory, v); if (x.gt(0)) dr(a.ppv, x); else cr(a.ppv, x.abs()); cr(e.returnFromCustomer ? a.cogs : a.grni, v.plus(x));
       break;
     case 'issue':
+      if (e.productionIssue) { if (!a.wip) return null; dr(a.wip, v.abs()); cr(a.inventory, v.abs()); break; }
       dr(e.returnToVendor ? a.grni : a.cogs, v.abs()); cr(a.inventory, v.abs());
       break;
     case 'adjust_in':

@@ -9,6 +9,7 @@ import { explode, routingLoad, wouldCycle, type BomDef } from './bom-rules';
 
 type Row = Record<string, unknown>;
 export interface BomLineIn { componentId: string; quantity: string; scrapPct?: string; phantom?: boolean; note?: string | null }
+export interface OutputIn { productId: string; quantity: string }
 export interface OpIn { seq: number; name: string; workCenterId: string; setupMinutes?: string; runMinutes?: string }
 const who = (u: AuthUser) => ({ id: u.id, email: u.email });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -54,11 +55,22 @@ export class MfgService {
     if (f.status) { params.push(f.status); w += ` AND b.status = $${params.length}`; }
     return this.q(`SELECT ${MfgService.BOM_SELECT}, (SELECT count(*)::int FROM mfg_bom_lines l WHERE l.bom_id = b.id) AS line_count FROM mfg_boms b JOIN md_products p ON p.id = b.product_id WHERE ${w} ORDER BY p.sku, b.version_no DESC LIMIT 500`, params);
   }
-  async bom(companyId: string, id: string): Promise<Row & { lines: Row[] }> {
+  async bom(companyId: string, id: string): Promise<Row & { lines: Row[]; outputs: Row[] }> {
     const b = (await this.q(`SELECT ${MfgService.BOM_SELECT} FROM mfg_boms b JOIN md_products p ON p.id = b.product_id WHERE b.id = $1 AND b.company_id = $2`, [id, companyId]))[0];
     if (!b) throw new NotFoundException('BOM not found');
     const lines = await this.q(`SELECT l.id, l.line_no, l.component_id, c.sku AS component_sku, c.name AS component_name, l.quantity::text AS quantity, l.scrap_pct::text AS scrap_pct, l.phantom, l.note FROM mfg_bom_lines l JOIN md_products c ON c.id = l.component_id WHERE l.bom_id = $1 ORDER BY l.line_no`, [id]);
-    return { ...b, lines };
+    const outputs = await this.q(`SELECT o.id, o.product_id, p.sku, p.name, o.quantity::text AS quantity FROM mfg_bom_outputs o JOIN md_products p ON p.id = o.product_id WHERE o.bom_id = $1 ORDER BY p.sku`, [id]);
+    return { ...b, lines, outputs };
+  }
+  private async checkOutputs(companyId: string, productId: string, outputs: OutputIn[]) {
+    const ids = outputs.map((o) => o.productId);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException('A by-product appears twice');
+    if (ids.includes(productId)) throw new BadRequestException('The main product cannot also be a by-product');
+    for (const id of ids) await this.product(companyId, id, 'By-product');
+  }
+  private async writeOutputs(companyId: string, bomId: string, outputs: OutputIn[], c: PoolClient) {
+    await this.q('DELETE FROM mfg_bom_outputs WHERE bom_id = $1', [bomId], c);
+    for (const o of outputs) await this.q('INSERT INTO mfg_bom_outputs (id, bom_id, company_id, product_id, quantity) VALUES ($1,$2,$3,$4,$5)', [uuidv7(), bomId, companyId, o.productId, o.quantity], c);
   }
   private async checkLines(companyId: string, productId: string, lines: BomLineIn[]) {
     if (!lines.length) throw new BadRequestException('A BOM needs at least one component');
@@ -78,27 +90,29 @@ export class MfgService {
     if (!r || r.product_id !== productId) throw new BadRequestException('The routing must belong to the same product');
     if (r.status === 'obsolete') throw new BadRequestException('The routing is obsolete');
   }
-  async createBom(companyId: string, user: AuthUser, i: { productId: string; description?: string | null; baseQuantity?: string; routingId?: string | null; lines: BomLineIn[] }) {
-    await this.product(companyId, i.productId, 'Product'); await this.checkLines(companyId, i.productId, i.lines); await this.checkRouting(companyId, i.productId, i.routingId);
+  async createBom(companyId: string, user: AuthUser, i: { productId: string; description?: string | null; baseQuantity?: string; routingId?: string | null; lines: BomLineIn[]; outputs?: OutputIn[] }) {
+    await this.product(companyId, i.productId, 'Product'); await this.checkLines(companyId, i.productId, i.lines); await this.checkOutputs(companyId, i.productId, i.outputs ?? []); await this.checkRouting(companyId, i.productId, i.routingId);
     const id = await this.tx(async (c) => {
       const next = (await this.q('SELECT COALESCE(max(version_no), 0) + 1 AS n FROM mfg_boms WHERE company_id = $1 AND product_id = $2', [companyId, i.productId], c))[0]!.n as number;
       const bid = uuidv7();
       await this.q('INSERT INTO mfg_boms (id, company_id, product_id, version_no, description, base_quantity, routing_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [bid, companyId, i.productId, next, i.description ?? null, i.baseQuantity ?? '1', i.routingId ?? null, user.id], c);
-      await this.writeLines(companyId, bid, i.lines, c);
+      await this.writeLines(companyId, bid, i.lines, c); await this.writeOutputs(companyId, bid, i.outputs ?? [], c);
       await this.audit.record({ entity: 'mfg_bom', entityId: bid, action: 'create', after: { productId: i.productId, versionNo: next, lines: i.lines.length }, companyId, actor: who(user) }, c);
       return bid;
     });
     return this.bom(companyId, id);
   }
-  async updateBom(companyId: string, user: AuthUser, id: string, i: { description?: string | null; baseQuantity?: string; routingId?: string | null; lines?: BomLineIn[]; version: number }) {
+  async updateBom(companyId: string, user: AuthUser, id: string, i: { description?: string | null; baseQuantity?: string; routingId?: string | null; lines?: BomLineIn[]; outputs?: OutputIn[]; version: number }) {
     const b = await this.bom(companyId, id);
     if (b.status !== 'draft') throw new ConflictException('Only draft BOMs can be edited; create a new version');
     if (b.version !== i.version) throw new ConflictException('The BOM changed; reload and retry');
     if (i.lines) await this.checkLines(companyId, b.product_id as string, i.lines);
+    if (i.outputs) await this.checkOutputs(companyId, b.product_id as string, i.outputs);
     if (i.routingId !== undefined) await this.checkRouting(companyId, b.product_id as string, i.routingId);
     await this.tx(async (c) => {
       await this.q(`UPDATE mfg_boms SET description = CASE WHEN $2::boolean THEN $3 ELSE description END, base_quantity = COALESCE($4, base_quantity), routing_id = CASE WHEN $5::boolean THEN $6::uuid ELSE routing_id END, version = version + 1 WHERE id = $1`, [id, i.description !== undefined, i.description ?? null, i.baseQuantity ?? null, i.routingId !== undefined, i.routingId ?? null], c);
       if (i.lines) await this.writeLines(companyId, id, i.lines, c);
+      if (i.outputs) await this.writeOutputs(companyId, id, i.outputs, c);
       await this.audit.record({ entity: 'mfg_bom', entityId: id, action: 'update', after: { lines: i.lines?.length }, companyId, actor: who(user) }, c);
     });
     return this.bom(companyId, id);
@@ -141,12 +155,12 @@ export class MfgService {
   async newVersion(companyId: string, user: AuthUser, id: string) {
     const b = await this.bom(companyId, id);
     if ((await this.q(`SELECT 1 FROM mfg_boms WHERE company_id = $1 AND product_id = $2 AND status = 'draft'`, [companyId, b.product_id]))[0]) throw new ConflictException('The product already has a draft BOM; finish or discard it first');
-    return this.createBom(companyId, user, { productId: b.product_id as string, description: b.description as string | null, baseQuantity: b.base_quantity as string, routingId: (b.routing_id as string | null) ?? null, lines: b.lines.map((l) => ({ componentId: l.component_id as string, quantity: l.quantity as string, scrapPct: l.scrap_pct as string, phantom: l.phantom as boolean, note: l.note as string | null })) });
+    return this.createBom(companyId, user, { productId: b.product_id as string, description: b.description as string | null, baseQuantity: b.base_quantity as string, routingId: (b.routing_id as string | null) ?? null, lines: b.lines.map((l) => ({ componentId: l.component_id as string, quantity: l.quantity as string, scrapPct: l.scrap_pct as string, phantom: l.phantom as boolean, note: l.note as string | null })), outputs: b.outputs.map((o) => ({ productId: o.product_id as string, quantity: o.quantity as string })) });
   }
   async discardBom(companyId: string, user: AuthUser, id: string) {
     const b = await this.bom(companyId, id);
     if (b.status !== 'draft') throw new ConflictException('Only drafts can be discarded');
-    await this.q('DELETE FROM mfg_bom_lines WHERE bom_id = $1', [id]); await this.q('DELETE FROM mfg_boms WHERE id = $1', [id]);
+    await this.q('DELETE FROM mfg_bom_lines WHERE bom_id = $1', [id]); await this.q('DELETE FROM mfg_bom_outputs WHERE bom_id = $1', [id]); await this.q('DELETE FROM mfg_boms WHERE id = $1', [id]);
     await this.audit.record({ entity: 'mfg_bom', entityId: id, action: 'delete', after: {}, companyId, actor: who(user) });
     return { id };
   }
