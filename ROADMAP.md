@@ -194,7 +194,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 
 ### FASE 11 — Logística y almacén avanzado (`wms`, `tms`)
 - [x] **T11.1** WMS: picking, packing, olas, putaway, códigos de barras/escáner. · needs: Fase 5
-- [ ] **T11.2** Transporte: rutas, transportistas, fletes, seguimiento. · needs: T7.2
+- [x] **T11.2** Transporte: rutas, transportistas, fletes, seguimiento. · needs: T7.2
 - [ ] **T11.3** Comercio exterior: aduanas, incoterms, costos de importación. · needs: T6.3
 
 ### FASE 12 — CRM, servicio y proyectos

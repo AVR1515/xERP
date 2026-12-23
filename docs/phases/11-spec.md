@@ -15,3 +15,17 @@
 - **Permisos**: `wms.setup.read/manage`, `wms.waves.read/manage`, `wms.floor.operate`. **UI**: módulo «Almacén (WMS)» con Olas (indicadores, nueva ola, detalle con campos de escaneo y empaque), Ubicación de entradas (consulta con escáner y putaway) y Configuración (staging y reglas).
 - **Pruebas** `wms.test.ts` (9): asignación de picks, sugerencias de putaway, escaneos, configuración, creación de ola con recorrido, picking con errores de escaneo y faltante, empaque parcial/total, estadísticas, bitácora inmutable, aislamiento y autenticación.
 - Fuera de alcance (v1): productos con lote/serie en picking (se manejan con transferencias de inventario), picking por lotes/zonas y *cluster picking*, reabastecimiento automático, etiquetas imprimibles, app de mano dedicada y generación automática de la entrega desde los paquetes.
+
+## T11.2 — Transporte: rutas, transportistas, fletes, seguimiento
+
+**Migración** `0062_tms.sql`: `tms_carriers`, `tms_routes`, `tms_rates`, `tms_shipments`, `tms_shipment_events` (bitácora **append-only** con secuencia propia). Módulo API `modules/tms` (`/tms/*`), numeración `SH-00001`. Licencia: módulo `tms`.
+
+- **Transportistas y rutas**: código único por empresa; modo (terrestre, aéreo, marítimo, ferroviario, mensajería); rutas con origen, destino, distancia y días de tránsito.
+- **Tarifas**: base fija, por kg o por km, con cargo mínimo y vigencia; pueden ser de una ruta o generales. **Cotización** (`GET tms/quote?routeId&weightKg`): calcula todas las tarifas vigentes y ordena de menor a mayor; para un mismo transportista gana la tarifa específica de la ruta sobre la general, y entre iguales la más reciente. Importes con decimales exactos (half-even a 4 decimales).
+- **Envíos**: se crean (opcionalmente desde una entrega de Ventas; una entrega tiene un solo envío activo) con transportista, ruta, peso y fecha; el flete estimado sale de la tarifa del transportista elegido. Si hay número de seguimiento y la entrega no tenía, se copia a la entrega.
+- **Seguimiento**: eventos `in_transit`, `exception`, `delivered` con ubicación y nota. Ciclo: planificado → en tránsito ⇄ incidencia → entregado; solo un envío planificado (o con incidencia) se cancela. Cada cambio queda en la bitácora y en auditoría.
+- **Flete real**: `PUT tms/shipments/:id/freight` registra lo facturado por el transportista; el tablero compara estimado vs facturado.
+- **Desempeño** (`GET tms/report`): por transportista, envíos, entregados, % a tiempo (entrega ≤ fecha planificada + días de tránsito de la ruta) y variación de flete.
+- **Permisos**: `tms.setup.read/manage`, `tms.shipments.read/manage`. **UI**: módulo «Transporte» con Envíos (cotización en vivo, detalle con línea de tiempo), Desempeño y Configuración.
+- **Pruebas** `tms.test.ts` (6): cargos y cotización, ciclo de vida y puntualidad, ABM y cotización por API, seguimiento completo, cancelación, desempeño, bitácora inmutable, aislamiento y autenticación.
+- Fuera de alcance (v1): contabilización automática del flete (se registra el monto; la factura del transportista se maneja en Cuentas por pagar), optimización de rutas multi-parada, integración con APIs de transportistas y tarifas por zona/volumen.
