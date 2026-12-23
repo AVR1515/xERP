@@ -26,3 +26,20 @@
 - **Permisos**: `mfg.orders.read/manage/execute`. **UI**: pestaña «Órdenes de producción» (crear, liberar, entregar material, reportar con backflush, terminar operación, completar, historial).
 - **Pruebas** `order.test.ts` (8): reglas (materiales con fantasmas, cobertura/costo, backflush) y API (liberación, consumo y merma, backflush + subproductos + costo 19.80, avance en secuencia, cierre, historial inmutable, contabilidad vía WIP).
 - Fuera de alcance (v1): reservas de material para la orden, lotes/series en las entregas desde la UI (la API acepta `lotId`/`lotNo`), reapertura de órdenes completadas, desarme, órdenes de reproceso, edición de subproductos en la pantalla del BOM (sí por API).
+
+## T10.3 — MRP, plan maestro de producción y capacidad finita/infinita
+
+**Migración** `0056_mfg_mrp.sql`: `mfg_planning_params`, `mfg_mps`, `mfg_mrp_runs`, `mfg_mrp_items` (sugerencias) y `mfg_mrp_messages` (excepciones). Numeración `MRP-0001`.
+
+- **Parámetros de planeación** por producto (`PUT mfg/mrp/params/:id`): fabricar/comprar (por defecto *fabricar* si tiene BOM activo), plazo de entrega en días, stock de seguridad, lote mínimo y múltiplo de lote.
+- **Plan maestro (MPS)**: demanda independiente planificada por fecha (`mfg/mrp/mps`).
+- **Corrida MRP** (`POST mfg/mrp/runs {horizonDays, warehouseId?, includeSales?, includeMps?}`):
+  - *Demanda*: pedidos de venta aprobados (cantidad pendiente de entrega, a la fecha prometida), plan maestro y material aún no entregado de órdenes de producción abiertas (demanda dependiente).
+  - *Oferta*: inventario en mano (no se restan reservas: la demanda de ventas ya cuenta), órdenes de compra aprobadas pendientes de recibir y órdenes de producción abiertas.
+  - *Cálculo*: niveles bajos de BOM (un componente se planifica después de todos sus padres); por producto y día `proyectado = mano + recepciones − demanda bruta`; cuando cae bajo el stock de seguridad se genera una orden planeada redondeada a las reglas de lote, con fecha de necesidad y de inicio (necesidad − plazo). Las órdenes de *fabricar* se explotan en demanda de componentes (con fantasmas y merma) en su fecha de inicio. Demanda vencida cuenta el primer día; lo posterior al horizonte se ignora.
+  - *Excepciones*: «debió iniciar ya» (fecha de inicio anterior al arranque), «sin BOM activo» y «suministro innecesario» (recepciones que no se requieren en el horizonte).
+- **Sugerencias**: se convierten en **orden de producción** en borrador (fabricar; se eligen ubicaciones) o **requisición de compra** (comprar), o se descartan; cada una se maneja una sola vez y deja referencia.
+- **Capacidad** (`GET mfg/mrp/capacity?mode=finite|infinite&days&runId`): carga las operaciones pendientes de las órdenes liberadas (y, opcionalmente, las sugerencias de fabricación de una corrida) sobre el calendario lunes–viernes de cada centro de trabajo (horas/día × 60; la eficiencia alarga los minutos). *Infinita*: cada operación empieza al terminar la anterior sin mirar a las demás — muestra dónde hay **sobrecarga**. *Finita*: cada día de cada centro admite solo su capacidad; se asigna primero lo más urgente (fecha de entrega) y lo demás se corre, informando fin, atraso en días y trabajos sin capacidad definida.
+- **Permisos**: `mfg.mrp.read/manage/run`. **UI**: pestañas «Planeación (MRP)» (corrida, sugerencias con convertir/descartar, excepciones, plan maestro, parámetros) y «Capacidad» (mapa de carga % por día y trabajos).
+- **Pruebas** `mrp.test.ts` (11): reglas (lotes, niveles bajos, planeación multinivel con plazos, vencidos, excedentes, stock de seguridad, horizonte, capacidad finita/infinita, fines de semana) y API (parámetros, plan maestro, corrida con ventas/compras/stock, conversión, aislamiento por empresa, capacidad).
+- Fuera de alcance (v1): pronósticos estadísticos, pegging completo demanda→oferta, reprogramación automática de órdenes existentes (solo se avisa), múltiples almacenes con reglas distintas por producto, calendarios de feriados/turnos por centro, secuenciación de operaciones en paralelo.

@@ -6,6 +6,7 @@ import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { bomLineIn, qty, routingOpIn, uuid } from './bom-rules';
 import { MfgService } from './mfg.service';
+import { MrpService } from './mrp.service';
 import { OrderService } from './order.service';
 import { issueIn, orderIn, progressIn, reportIn } from './order-rules';
 
@@ -60,4 +61,25 @@ export class MfgOrderController {
   @CompanyScoped() @RequirePermission('mfg.orders.execute') @Post(':id/ops/:opId/progress') progress(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('opId', ParseUUIDPipe) opId: string, @Body() b: unknown) { return this.s.progress(r.companyId!, r.user!, id, opId, parse(progressIn, b)); }
   @CompanyScoped() @RequirePermission('mfg.orders.execute') @Post(':id/complete') complete(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.complete(r.companyId!, r.user!, id); }
   @CompanyScoped() @RequirePermission('mfg.orders.manage') @Post(':id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.cancel(r.companyId!, r.user!, id); }
+}
+
+const isoD = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const qtyS = qty;
+
+@ApiTags('mfg')
+@ApiBearerAuth()
+@Controller('mfg/mrp')
+export class MfgMrpController {
+  constructor(private readonly s: MrpService) {}
+  @CompanyScoped() @RequirePermission('mfg.mrp.read') @Get('params') params(@Req() r: AuthedRequest) { return this.s.params(r.companyId!); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.manage') @Put('params/:productId') setParams(@Req() r: AuthedRequest, @Param('productId', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.setParams(r.companyId!, r.user!, id, parse(z.object({ procurement: z.enum(['make', 'buy']).optional(), leadTimeDays: z.number().int().min(0).max(365).optional(), safetyStock: qtyS.optional(), lotMin: qtyS.optional(), lotMultiple: qtyS.optional() }), b)); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.read') @Get('mps') mps(@Req() r: AuthedRequest) { return this.s.mps(r.companyId!); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.manage') @Post('mps') addMps(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.addMps(r.companyId!, r.user!, parse(z.object({ productId: uuid, dueDate: isoD, quantity: qtyS, note: note }), b)); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.manage') @Delete('mps/:id') removeMps(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.removeMps(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.read') @Get('runs') runs(@Req() r: AuthedRequest) { return this.s.runs(r.companyId!); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.run') @Post('runs') run(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.run(r.companyId!, r.user!, parse(z.object({ startDate: isoD.optional(), horizonDays: z.number().int().min(1).max(730).optional(), warehouseId: uuid.nullable().optional(), includeSales: z.boolean().optional(), includeMps: z.boolean().optional() }), b)); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.read') @Get('runs/:id') getRun(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.getRun(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.manage') @Post('items/:id/convert') convert(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.convert(r.companyId!, r.user!, id, parse(z.object({ sourceLocationId: uuid.optional(), outputLocationId: uuid.optional() }), b)); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.manage') @Post('items/:id/dismiss') dismiss(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.dismiss(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('mfg.mrp.read') @Get('capacity') capacity(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.capacity(r.companyId!, parse(z.object({ mode: z.enum(['finite', 'infinite']).default('infinite'), from: isoD.optional(), days: z.coerce.number().int().min(1).max(180).optional(), runId: uuid.optional() }), q)); }
 }
