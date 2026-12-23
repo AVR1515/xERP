@@ -29,3 +29,17 @@
 - **Permisos**: `tms.setup.read/manage`, `tms.shipments.read/manage`. **UI**: módulo «Transporte» con Envíos (cotización en vivo, detalle con línea de tiempo), Desempeño y Configuración.
 - **Pruebas** `tms.test.ts` (6): cargos y cotización, ciclo de vida y puntualidad, ABM y cotización por API, seguimiento completo, cancelación, desempeño, bitácora inmutable, aislamiento y autenticación.
 - Fuera de alcance (v1): contabilización automática del flete (se registra el monto; la factura del transportista se maneja en Cuentas por pagar), optimización de rutas multi-parada, integración con APIs de transportistas y tarifas por zona/volumen.
+
+## T11.3 — Comercio exterior: aduanas, incoterms, costos de importación
+
+**Migración** `0063_trade.sql`: `trade_tariffs`, `trade_imports`, `trade_import_lines`, `trade_import_costs`, `trade_import_docs`. Módulo API `modules/trade` (`/trade/*`), numeración `IM-00001`. Licencia: módulo `trade`. Importa `InvModule` para reutilizar el motor de **costos en destino** (`inv/landed-costs`) de T6.3.
+
+- **Incoterms 2020** (`GET trade/incoterms`): EXW, FCA, FAS, FOB, CPT, CFR, CIP, CIF, DAP, DPU, DDP. Cada término define qué grupos de cargos paga el vendedor (origen, flete principal, seguro, destino, agente aduanal); el resto es del comprador. FAS/FOB/CFR/CIF son solo marítimos (se rechazan con aéreo/terrestre/ferroviario). Los cargos del vendedor se registran como informativos y **no** entran al costo puesto. Con **DDP** el vendedor también paga arancel y tasas.
+- **Arancel (HTS)**: tarifa por partida (`8712.00.15`) con porcentaje, vigencia y origen opcional; la específica por país gana a la general, y entre iguales la más reciente.
+- **Expediente de importación**: estados borrador → declarado en aduana → liberado → costeado (o cancelado). Líneas con producto, partida HTS, cantidad y precio en la moneda del expediente con tipo de cambio; valor aduanero = precio × cambio (valor de transacción, half-even a centavos). El origen debe ser extranjero.
+- **Declarar** congela la tasa y calcula el arancel por línea; sin tarifa vigente para una partida se rechaza. Se calculan las tasas de EE. UU.: **MPF** 0.3464 % (mín. $31.67, máx. $614.35 por entrada) y **HMF** 0.125 % solo marítimo.
+- **Liberación**: exige los documentos requeridos recibidos (factura comercial, lista de empaque, documento de transporte).
+- **Costo puesto**: arancel + tasas + cargos del comprador se reparten por valor entre líneas (`allocateProportional`, sin perder centavos) y se muestra el costo unitario puesto por línea. **Capitalizar** (`POST imports/:id/land` con los movimientos de recepción) llama al motor de costos en destino: lo que sigue en existencia se capitaliza y lo ya vendido va a resultados; el expediente queda enlazado al costo en destino.
+- **Permisos**: `trade.tariffs.read/manage`, `trade.imports.read/manage/land`. **UI**: módulo «Comercio exterior» con Importaciones (expediente con costo puesto, cargos, documentos y acciones), Arancel e Incoterms.
+- **Pruebas** `trade.test.ts` (8): incoterms, selección de arancel, valores y tasas, reparto, validaciones, ciclo completo con capitalización, DDP y cancelación, aislamiento y autenticación.
+- Fuera de alcance (v1): exportaciones, cuotas/antidumping y tratados de libre comercio, transmisión electrónica ACE, fianzas aduanales, reconciliación contra la liquidación oficial de aduana y tasas configurables por empresa.
