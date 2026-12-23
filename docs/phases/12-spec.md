@@ -29,3 +29,18 @@
 - **Permisos**: `svc.tickets.read/manage`, `svc.sla.read/manage`, `svc.kb.read/manage`, `svc.warranty.read/manage`. **UI**: módulo «Servicio al cliente» con Tickets (tablero, alta, detalle con SLA y conversación), Base de conocimiento, Garantías y Políticas de SLA.
 - **Pruebas** `svc.test.ts` (9): reglas de SLA/ciclo/garantía, política estándar y personalizada, garantías, tickets con recálculo, pausa y reanudación, cierre y bitácora inmutable, incumplimientos y cumplimiento, base de conocimiento, aislamiento y autenticación.
 - Fuera de alcance (v1): horario laboral y feriados en el SLA, escalamiento y notificaciones automáticas, creación de tickets por correo entrante, portal de autoservicio, plantillas de respuesta y reparaciones/RMA con inventario.
+
+## T12.3 — Proyectos
+
+**Alcance:** proyectos con WBS jerárquico (`1`, `1.1`, `1.2.3`), tareas e hitos, recursos con tarifa de costo y de venta, hojas de horas con flujo de aprobación, costos del proyecto, presupuesto vs real, avance, valor ganado y facturación por tiempo o por hitos hacia AR.
+
+**Modelo (`0066_projects.sql`):** `prj_resources`, `prj_projects`, `prj_tasks`, `prj_time_entries`, `prj_costs`, `prj_invoices` (vínculo con `ar_documents`).
+
+**Reglas:**
+- Tipos de facturación: `fixed` (hitos), `time_materials` (horas aprobadas + costos facturables), `non_billable`. Un proyecto facturable exige cliente; uno de precio fijo exige valor de contrato; el tipo no cambia una vez facturado.
+- WBS: el código se asigna por hermanos; un padre no lleva horas propias (suma de hojas) y su avance es el promedio ponderado por horas. Los hitos no llevan horas ni hijos; en precio fijo requieren monto.
+- Horas: solo en proyecto `active`, en tareas hoja; la tarifa de costo/venta se congela al registrar; máximo 24 h por recurso y día. Flujo `draft → submitted → approved | rejected → (re)submitted`; aprobar requiere permiso aparte (`prj.time.approve`). No se puede completar un proyecto con horas pendientes.
+- Facturación: `bill-time` agrupa por recurso y tarifa y crea una **factura AR en borrador** (el posteo contable sigue en AR); marca las horas `invoiced`. `bill-milestone` factura una sola vez un hito terminado y nunca supera el valor del contrato.
+- Resumen: % avance, horas/costo reales vs presupuesto, EV = presupuesto × avance, CPI, EAC, facturado, por facturar, ingreso ganado (precio fijo), sobrefacturación y margen.
+
+**Límites v1:** sin dependencias entre tareas ni diagrama de Gantt, sin costeo a GL de la mano de obra del proyecto (WIP), sin hojas de horas semanales por empleado de HCM (los recursos pueden enlazar un empleado), sin impuestos por línea más allá del estado indicado, sin gastos de HCM enlazados.
