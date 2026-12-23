@@ -42,7 +42,7 @@ export class OrderService {
     const materials = await this.q(`SELECT m.id, m.component_id, p.sku, p.name, m.qty_required::text AS qty_required, m.qty_issued::text AS qty_issued, m.qty_scrapped::text AS qty_scrapped FROM mfg_order_materials m JOIN md_products p ON p.id = m.component_id WHERE m.order_id = $1 ORDER BY p.sku`, [id]);
     const ops = await this.q(`SELECT x.id, x.seq, x.name, w.code AS work_center, x.setup_minutes::text AS setup_minutes, x.run_minutes::text AS run_minutes, x.qty_good::text AS qty_good, x.qty_scrap::text AS qty_scrap, x.actual_minutes::text AS actual_minutes, x.status FROM mfg_order_ops x JOIN mfg_work_centers w ON w.id = x.work_center_id WHERE x.order_id = $1 ORDER BY x.seq`, [id]);
     const outputs = await this.q(`SELECT x.id, x.product_id, p.sku, p.name, x.qty_planned::text AS qty_planned, x.qty_received::text AS qty_received FROM mfg_order_outputs x JOIN md_products p ON p.id = x.product_id WHERE x.order_id = $1 ORDER BY p.sku`, [id]);
-    const events = await this.q(`SELECT e.id, e.kind, e.event_date::text AS event_date, p.sku, e.qty::text AS qty, e.value::text AS value, e.memo, e.created_at FROM mfg_order_events e LEFT JOIN md_products p ON p.id = e.product_id WHERE e.order_id = $1 ORDER BY e.created_at, e.id`, [id]);
+    const events = await this.q(`SELECT e.id, e.kind, e.event_date::text AS event_date, p.sku, e.qty::text AS qty, e.value::text AS value, e.memo, e.created_at FROM mfg_order_events e LEFT JOIN md_products p ON p.id = e.product_id WHERE e.order_id = $1 ORDER BY e.seq`, [id]);
     return { ...o, materials, ops, outputs, events };
   }
   private async event(c: PoolClient, companyId: string, user: AuthUser, orderId: string, e: { kind: string; date: string; productId?: string | null; qty?: string | null; value?: string | null; memo?: string | null }) {
@@ -195,7 +195,7 @@ export class OrderService {
       await this.q(`UPDATE mfg_orders SET status = 'in_progress', version = version + 1 WHERE id = $1`, [id], c);
       const conv = D(i.minutes ?? '0').gt(0) ? await this.costing.applyConversion(c, companyId, id, opId, i.minutes!) : { labor: '0', overhead: '0' };
       await this.event(c, companyId, user, id, { kind: 'progress', date: i.date ?? today(), qty: i.goodQuantity, value: D(conv.labor).plus(conv.overhead).toFixed(2), memo: `op ${op.seq as number}${i.minutes ? ` · ${i.minutes} min` : ''}` });
-      ref.v = { evId: (await this.q('SELECT id FROM mfg_order_events WHERE order_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1', [id], c))[0]!.id as string, number: o.number as string, conv };
+      ref.v = { evId: (await this.q('SELECT id FROM mfg_order_events WHERE order_id = $1 ORDER BY seq DESC LIMIT 1', [id], c))[0]!.id as string, number: o.number as string, conv };
     });
     if (ref.v && (D(ref.v.conv.labor).gt(0) || D(ref.v.conv.overhead).gt(0))) await this.costing.postConversion(companyId, ref.v.evId, i.date ?? today(), ref.v.number, ref.v.conv);
     return this.get(companyId, id);
