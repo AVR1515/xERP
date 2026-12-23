@@ -1,0 +1,16 @@
+# Fase 12 — CRM, servicio y proyectos: especificación
+
+## T12.1 — CRM: leads, oportunidades, pipeline, campañas, actividades
+
+**Migración** `0064_crm.sql`: `crm_campaigns`, `crm_stages`, `crm_leads`, `crm_opportunities`, `crm_stage_history` (**append-only**, con secuencia), `crm_activities`. Módulo API `modules/crm` (`/crm/*`), numeración `LD-00001` y `OP-00001`. Licencia: módulo `crm`. Reutiliza `PartiesService` (Datos maestros) para crear clientes.
+
+- **Campañas**: código único, canal, presupuesto, fechas y estado. Resultados por campaña: prospectos, oportunidades, ganadas, monto ganado, **costo por prospecto** y **ROI** = (ganado − presupuesto) / presupuesto (nulo sin presupuesto).
+- **Prospectos (leads)**: origen (web, referido, evento, campaña, frío, otro), campaña y responsable. **Puntaje 0–100** determinista: puntos por origen (referido 30 … frío 5) + correo 25 + teléfono 15 + empresa 20; grado A ≥ 70, B ≥ 45, C. Un correo ya usado por un prospecto abierto se rechaza (duplicado). Estados: nuevo → en gestión → calificado / descalificado (exige motivo) → convertido.
+- **Conversión** (`POST leads/:id/convert`): solo prospectos *calificados*. Crea el cliente (código `CRM-00001`, empresa o persona según datos) o enlaza un cliente existente con `partyId`; si ya existe una parte con el mismo correo se rechaza con aviso (se resuelve con `partyId` o `forceNew`). Abre la oportunidad en la primera etapa abierta y deja enlazados prospecto, cliente y oportunidad.
+- **Pipeline configurable**: etapas por empresa sembradas al primer uso (Nuevo 10 %, Calificado 25 %, Propuesta 50 %, Negociación 75 %, Ganada, Perdida); se puede cambiar nombre y probabilidad de las etapas abiertas. Cada oportunidad hereda la probabilidad de su etapa; **monto ponderado** = monto × probabilidad (decimales exactos, half-even).
+- **Oportunidades**: mover de etapa registra un historial **inmutable** (de → a, monto, usuario). Cerrar como *ganada* o *perdida* fija el estado y la fecha de cierre; *perdida* exige motivo; una oportunidad cerrada no se edita ni se mueve.
+- **Actividades**: llamada, correo, reunión, tarea o nota (la nota nace completada), ligadas a un prospecto **o** a una oportunidad, con vencimiento, responsable y marca de **vencida**.
+- **Tablero** (`GET crm/summary`): pipeline abierto, ponderado por etapa, tasa de cierre (ganadas / cerradas), monto ganado, ciclo de venta promedio en días, embudo de prospectos y actividades vencidas.
+- **Permisos**: `crm.leads.read/manage/convert`, `crm.pipeline.read/manage`, `crm.campaigns.read/manage`, `crm.activities.read/manage`. **UI**: módulo «CRM» con tablero Kanban del pipeline y detalle de oportunidad (historial y actividades), Prospectos (alta, calificación, conversión), Campañas (resultados y ROI) y Actividades pendientes.
+- **Pruebas** `crm.test.ts` (8): puntaje, ponderación y ROI, etapas por empresa, duplicados, actividades vencidas, conversión (cliente nuevo y existente), pipeline hasta ganada/perdida, resultados de campaña, historial inmutable, aislamiento y autenticación.
+- Fuera de alcance (v1): cotización automática desde la oportunidad (se arma en Ventas), envío masivo de correos, captura web de prospectos (formularios), reglas de asignación automática, pronósticos por periodo y productos por oportunidad.

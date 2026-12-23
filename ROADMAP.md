@@ -198,7 +198,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T11.3** Comercio exterior: aduanas, incoterms, costos de importación. · needs: T6.3
 
 ### FASE 12 — CRM, servicio y proyectos
-- [ ] **T12.1** CRM: leads, oportunidades, pipeline, campañas, actividades. · needs: Fase 7
+- [x] **T12.1** CRM: leads, oportunidades, pipeline, campañas, actividades. · needs: Fase 7
 - [ ] **T12.2** Servicio: tickets, SLAs, base de conocimiento, garantías. · needs: T12.1
 - [ ] **T12.3** Proyectos: WBS, tareas, recursos, presupuesto, hojas de horas, facturación por hitos/tiempo. · needs: Fases 4, 9
 - [ ] **T12.4** Contratos y suscripciones, facturación recurrente, renovaciones. · needs: Fase 7

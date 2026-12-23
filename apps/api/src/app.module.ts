@@ -17,6 +17,7 @@ import { QaModule } from './modules/qa/qa.module';
 import { WmsModule } from './modules/wms/wms.module';
 import { TmsModule } from './modules/tms/tms.module';
 import { TradeModule } from './modules/trade/trade.module';
+import { CrmModule } from './modules/crm/crm.module';
 import { PosModule } from './modules/pos/pos.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { ProcModule } from './modules/proc/proc.module';
@@ -52,7 +53,7 @@ import { HealthController } from './health/health.controller';
     TaxModule,
     ApModule,
     ArModule, BankModule, InvModule, ProcModule, SalesModule, PosModule, HcmModule, MfgModule,
-    QaModule, MntModule, WmsModule, TmsModule, TradeModule, ReportsModule, FinReportsModule, PrintModule,
+    QaModule, MntModule, WmsModule, TmsModule, TradeModule, CrmModule, ReportsModule, FinReportsModule, PrintModule,
   ],
   controllers: [HealthController],
 })
