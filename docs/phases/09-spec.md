@@ -59,3 +59,14 @@
 **Pagos**: archivo NACHA (PPD, reutiliza el generador de AP) para empleados con depósito directo; los demás se listan para pago con cheque. El número de cuenta solo se descifra al generar el archivo (auditado, permiso `hcm.payroll.pay`).
 **Fuera de alcance**: remisión de los impuestos retenidos a IRS/Hacienda (se paga con AP), prenotes ACH, ajustes retroactivos.
 **Permisos**: `hcm.payroll.pay`. **Pruebas**: `payroll.test.ts` (17).
+
+## T9.5 — Reclutamiento, onboarding, evaluaciones y capacitación
+
+**Migración** `0052_hcm_talent.sql`: requisiciones, candidatos, solicitudes (`hcm_applications`) con historial de etapas **append-only**, plantillas y tareas de onboarding, ciclos/evaluaciones/metas, cursos y registros de capacitación (**append-only**); las evaluaciones completadas son inmutables por trigger.
+
+- **Reclutamiento**: requisición (`REQ-0001`, borrador → abierta → cubierta/cerrada); candidatos deduplicados por email; etapas applied → screening → interview → offer (rechazo/retiro en cualquier punto, no se pueden saltar etapas; control de versión). **Contratar** (permiso aparte `hcm.recruiting.hire`) crea el empleado con su contrato mediante `HcmService`, cierra la requisición al cubrir las vacantes e inicia el onboarding si se elige plantilla. No se guardan datos sensibles (SSN) del candidato.
+- **Onboarding**: plantillas con tareas (rol: RR. HH., supervisor, empleado, TI; días de vencimiento) → tareas con fecha desde el ingreso; el empleado completa solo sus propias tareas; resumen con vencidas.
+- **Desempeño**: ciclo (borrador → abierto → cerrado); al abrir se crea una evaluación por empleado activo con el supervisor como evaluador; autoevaluación → evaluación del supervisor (1–5), no se evalúa a sí mismo, visibilidad: el propio empleado, su evaluador y quien tenga `hcm.performance.read`; metas ponderadas con avance y puntaje.
+- **Capacitación**: cursos (obligatorio, vigencia en meses), registros con vencimiento calculado (ajustado a fin de mes), cumplimiento (obligatorios no realizados o vencidos) y próximos vencimientos (solo cuenta la última realización).
+- **Fuera de alcance (v1)**: portal público de empleo, adjuntar CV, agenda de entrevistas, evaluaciones 360°, calibración, asignación de cursos con fecha límite.
+**Permisos**: `hcm.recruiting.read/manage/hire`, `hcm.onboarding.read/manage/self`, `hcm.performance.self/read/manage`, `hcm.training.read/manage`. **UI**: módulo «Talento». **Pruebas**: `talent.test.ts` (9).

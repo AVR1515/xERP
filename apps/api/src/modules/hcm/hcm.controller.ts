@@ -8,6 +8,8 @@ import { amount, contractSchema, isoDate, TERMINATION_TYPES, uuid } from './hcm-
 import { AttendanceService } from './attendance.service';
 import { HcmService } from './hcm.service';
 import { LeaveService } from './leave.service';
+import { TalentService } from './talent.service';
+import { templateTasks } from './talent-rules';
 import { PayrollAccountingService } from './payroll-accounting.service';
 import { PayrollService } from './payroll.service';
 
@@ -163,4 +165,47 @@ export class HcmPayrollController {
   @CompanyScoped() @RequirePermission('hcm.payroll.manage') @Delete('employees/:id/bank') removeBank(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.a.removeBank(r.companyId!, r.user!, id); }
   @CompanyScoped() @RequirePermission('hcm.payroll.pay') @Post('runs/:id/pay') pay(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.a.pay(r.companyId!, r.user!, id, parse(z.object({ bankAccountId: uuid }), b).bankAccountId); }
   @CompanyScoped() @RequirePermission('hcm.payroll.pay') @Get('runs/:id/ach') ach(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() q: unknown) { return this.a.ach(r.companyId!, r.user!, id, parse(z.object({ bankAccountId: uuid.optional() }), q).bankAccountId); }
+}
+
+const rating = z.number().int().min(1).max(5);
+const person = z.object({ firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), email: email, phone: opt(40), source: opt(80), notes: opt(2000) });
+
+@ApiTags('hcm')
+@ApiBearerAuth()
+@Controller('hcm/talent')
+export class HcmTalentController {
+  constructor(private readonly s: TalentService) {}
+  // recruiting
+  @CompanyScoped() @RequirePermission('hcm.recruiting.read') @Get('requisitions') requisitions(@Req() r: AuthedRequest) { return this.s.requisitions(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.recruiting.manage') @Post('requisitions') createReq(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createRequisition(r.companyId!, r.user!, parse(z.object({ title: z.string().trim().min(1).max(160), positionId: uuid.nullable().optional(), departmentId: uuid.nullable().optional(), managerId: uuid.nullable().optional(), openings: z.number().int().min(1).max(500).optional(), description: opt(4000) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.recruiting.manage') @Post('requisitions/:id/status') reqStatus(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.setRequisitionStatus(r.companyId!, r.user!, id, parse(z.object({ status: z.enum(['open', 'closed']) }), b).status); }
+  @CompanyScoped() @RequirePermission('hcm.recruiting.read') @Get('requisitions/:id/applications') apps(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.applications(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.recruiting.manage') @Post('requisitions/:id/applications') apply(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.apply(r.companyId!, r.user!, id, parse(person, b)); }
+  @CompanyScoped() @RequirePermission('hcm.recruiting.read') @Get('applications/:id/history') history(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.history(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.recruiting.manage') @Post('applications/:id/move') move(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { const p = parse(z.object({ stage: z.enum(['screening', 'interview', 'offer', 'hired', 'rejected', 'withdrawn']), note: opt(1000), rating: rating.nullable().optional(), version: z.number().int() }), b); return this.s.moveApplication(r.companyId!, r.user!, id, p.stage, p); }
+  @CompanyScoped() @RequirePermission('hcm.recruiting.hire') @Post('applications/:id/hire') hire(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.hire(r.companyId!, r.user!, id, parse(z.object({ hireDate: isoDate, contract: contractSchema, managerId: uuid.nullable().optional(), templateId: uuid.nullable().optional(), version: z.number().int() }), b) as never); }
+  // onboarding
+  @CompanyScoped() @RequirePermission('hcm.onboarding.read') @Get('onboarding/templates') templates(@Req() r: AuthedRequest) { return this.s.templates(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.onboarding.manage') @Post('onboarding/templates') createTemplate(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createTemplate(r.companyId!, r.user!, parse(z.object({ name: z.string().trim().min(1).max(100), tasks: templateTasks }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.onboarding.read') @Get('onboarding/summary') onboardingSummary(@Req() r: AuthedRequest) { return this.s.onboardingSummary(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.onboarding.manage') @Post('onboarding/start') startOnboarding(@Req() r: AuthedRequest, @Body() b: unknown) { const p = parse(z.object({ employeeId: uuid, templateId: uuid, startDate: isoDate }), b); return this.s.startOnboarding(r.companyId!, r.user!, p.employeeId, p.templateId, p.startDate); }
+  @CompanyScoped() @RequirePermission('hcm.onboarding.read') @Get('onboarding/employees/:id/tasks') tasks(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.tasks(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.onboarding.self') @Get('onboarding/me') myTasks(@Req() r: AuthedRequest) { return this.s.myTasks(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('hcm.onboarding.self') @Post('onboarding/tasks/:id/complete') complete(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.completeTask(r.companyId!, r.user!, id, parse(z.object({ status: z.enum(['done', 'skipped']).default('done') }), b ?? {}).status); }
+  // performance
+  @CompanyScoped() @RequirePermission('hcm.performance.self') @Get('performance/cycles') cycles(@Req() r: AuthedRequest) { return this.s.cycles(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.performance.manage') @Post('performance/cycles') createCycle(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createCycle(r.companyId!, r.user!, parse(z.object({ name: z.string().trim().min(1).max(100), startDate: isoDate, endDate: isoDate }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.performance.manage') @Post('performance/cycles/:id/open') openCycle(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.openCycle(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.performance.manage') @Post('performance/cycles/:id/close') closeCycle(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.closeCycle(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.performance.self') @Get('performance/cycles/:id/reviews') reviews(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.reviews(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.performance.self') @Post('performance/reviews/:id/self') self(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.selfReview(r.companyId!, r.user!, id, parse(z.object({ rating, comments: opt(4000) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.performance.self') @Post('performance/reviews/:id/manager') manager(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.managerReview(r.companyId!, r.user!, id, parse(z.object({ rating, comments: opt(4000) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.performance.self') @Post('performance/goals') addGoal(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.addGoal(r.companyId!, r.user!, parse(z.object({ cycleId: uuid, employeeId: uuid, title: z.string().trim().min(1).max(200), weight: z.number().int().min(1).max(100).optional() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.performance.self') @Put('performance/goals/:id') goal(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.goalProgress(r.companyId!, r.user!, id, parse(z.object({ progress: z.number().int().min(0).max(100) }), b).progress); }
+  // training
+  @CompanyScoped() @RequirePermission('hcm.training.read') @Get('training/courses') courses(@Req() r: AuthedRequest) { return this.s.courses(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.training.manage') @Post('training/courses') createCourse(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createCourse(r.companyId!, r.user!, parse(z.object({ code: z.string().trim().min(1).max(30), name: z.string().trim().min(1).max(160), hours: z.string().regex(/^\d{1,4}(\.\d{1,2})?$/).optional(), mandatory: z.boolean().optional(), validityMonths: z.number().int().min(1).max(120).nullable().optional() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.training.manage') @Post('training/records') record(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.recordTraining(r.companyId!, r.user!, parse(z.object({ employeeId: uuid, courseId: uuid, completedDate: isoDate, score: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).nullable().optional(), note: opt(500) }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.training.read') @Get('training/employees/:id/records') records(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.records(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('hcm.training.read') @Get('training/compliance') compliance(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.compliance(r.companyId!, parse(z.object({ days: z.coerce.number().int().min(1).max(365).default(60) }), q).days); }
 }
