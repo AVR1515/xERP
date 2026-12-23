@@ -185,7 +185,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T9.6** Portal del empleado y gastos/viáticos con reembolso. · needs: T9.1, T4.3
 
 ### FASE 10 — Manufactura, calidad y mantenimiento (`mfg`)
-- [ ] **T10.1** BOM multinivel, rutas, centros de trabajo, versiones. · needs: Fase 5
+- [x] **T10.1** BOM multinivel, rutas, centros de trabajo, versiones. · needs: Fase 5
 - [ ] **T10.2** Órdenes de producción: consumo, mermas, subproductos, reporte de avance. · needs: T10.1
 - [ ] **T10.3** MRP y plan maestro de producción, capacidad finita/infinita. · needs: T10.2, T6.2
 - [ ] **T10.4** Costeo de producción y análisis de variaciones. · needs: T10.2, T3.4
