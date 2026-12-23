@@ -8,6 +8,9 @@ import { amount, contractSchema, isoDate, TERMINATION_TYPES, uuid } from './hcm-
 import { AttendanceService } from './attendance.service';
 import { HcmService } from './hcm.service';
 import { LeaveService } from './leave.service';
+import { ExpenseService } from './expense.service';
+import { expenseLine } from './expense-rules';
+import { PortalService } from './portal.service';
 import { TalentService } from './talent.service';
 import { templateTasks } from './talent-rules';
 import { PayrollAccountingService } from './payroll-accounting.service';
@@ -208,4 +211,37 @@ export class HcmTalentController {
   @CompanyScoped() @RequirePermission('hcm.training.manage') @Post('training/records') record(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.recordTraining(r.companyId!, r.user!, parse(z.object({ employeeId: uuid, courseId: uuid, completedDate: isoDate, score: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).nullable().optional(), note: opt(500) }), b)); }
   @CompanyScoped() @RequirePermission('hcm.training.read') @Get('training/employees/:id/records') records(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.records(r.companyId!, id); }
   @CompanyScoped() @RequirePermission('hcm.training.read') @Get('training/compliance') compliance(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.compliance(r.companyId!, parse(z.object({ days: z.coerce.number().int().min(1).max(365).default(60) }), q).days); }
+}
+
+const reportBody = z.object({ employeeId: uuid.optional(), title: z.string().trim().min(1).max(160), purpose: opt(500), lines: z.array(expenseLine).max(200) });
+
+@ApiTags('hcm')
+@ApiBearerAuth()
+@Controller('hcm/expenses')
+export class HcmExpenseController {
+  constructor(private readonly s: ExpenseService) {}
+  @CompanyScoped() @RequirePermission('hcm.expenses.submit') @Get('categories') categories(@Req() r: AuthedRequest) { return this.s.categories(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.admin') @Post('categories') createCategory(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.createCategory(r.companyId!, r.user!, parse(z.object({ code: z.string().trim().min(1).max(20), name: z.string().trim().min(1).max(80), glAccountId: uuid, receiptRequiredOver: money.optional(), perDiemRate: money.nullable().optional() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.admin') @Put('categories/:id') updateCategory(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.updateCategory(r.companyId!, r.user!, id, parse(z.object({ name: z.string().trim().min(1).max(80).optional(), glAccountId: uuid.optional(), receiptRequiredOver: money.optional(), perDiemRate: money.nullable().optional(), status: z.enum(['active', 'inactive']).optional(), version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.admin') @Get('settings') settings(@Req() r: AuthedRequest) { return this.s.settings(r.companyId!); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.admin') @Put('settings') setSettings(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.setSettings(r.companyId!, r.user!, parse(z.object({ reimbursablePayableAccountId: uuid.nullable() }), b).reimbursablePayableAccountId); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.submit') @Get('reports') list(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.list(r.companyId!, r.user!, parse(z.object({ scope: z.enum(['mine', 'review', 'all']).default('mine'), status: z.enum(['draft', 'submitted', 'approved', 'rejected', 'paid']).optional() }), q)); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.submit') @Get('reports/:id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.submit') @Post('reports') create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(reportBody, b)); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.submit') @Put('reports/:id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(reportBody.omit({ employeeId: true }).partial().extend({ version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.submit') @Delete('reports/:id') remove(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.remove(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.submit') @Post('reports/:id/submit') submit(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.submit(r.companyId!, r.user!, id); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.review') @Post('reports/:id/decision') decide(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.decide(r.companyId!, r.user!, id, parse(z.object({ approve: z.boolean(), note: opt(500), version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.expenses.pay') @Post('reports/:id/pay') pay(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.pay(r.companyId!, r.user!, id, parse(z.object({ bankAccountId: uuid, method: z.enum(['ach', 'check', 'cash']), version: z.number().int() }), b)); }
+}
+
+@ApiTags('hcm')
+@ApiBearerAuth()
+@Controller('hcm/portal')
+export class HcmPortalController {
+  constructor(private readonly s: PortalService) {}
+  @CompanyScoped() @RequirePermission('hcm.portal.self') @Get('me') me(@Req() r: AuthedRequest) { return this.s.overview(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('hcm.portal.self') @Put('contact') contact(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.updateContact(r.companyId!, r.user!, parse(z.object({ phone: opt(40), personalEmail: email, addressLine1: opt(120), addressLine2: opt(120), city: opt(80), state: opt(40), postalCode: opt(20), version: z.number().int() }), b)); }
+  @CompanyScoped() @RequirePermission('hcm.portal.self') @Get('paystubs') stubs(@Req() r: AuthedRequest) { return this.s.paystubs(r.companyId!, r.user!); }
+  @CompanyScoped() @RequirePermission('hcm.portal.self') @Get('paystubs/:id') stub(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.paystub(r.companyId!, r.user!, id); }
 }

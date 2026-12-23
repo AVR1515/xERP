@@ -182,7 +182,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T9.3** Nómina EE. UU. federal/estatal (FICA, FUTA/SUTA, retenciones, W-2/W-4, 941) y **Puerto Rico** (Hacienda, Seguro Social, SINOT, Seguro Choferil, Fondo del Seguro, planilla trimestral, 499R-2/W-2PR). · needs: T9.1, T9.2
 - [x] **T9.4** Contabilización de nómina, pagos (ACH), beneficios y deducciones. · needs: T9.3, T3.4
 - [x] **T9.5** Reclutamiento, onboarding, evaluaciones, capacitación. · needs: T9.1
-- [ ] **T9.6** Portal del empleado y gastos/viáticos con reembolso. · needs: T9.1, T4.3
+- [x] **T9.6** Portal del empleado y gastos/viáticos con reembolso. · needs: T9.1, T4.3
 
 ### FASE 10 — Manufactura, calidad y mantenimiento (`mfg`)
 - [ ] **T10.1** BOM multinivel, rutas, centros de trabajo, versiones. · needs: Fase 5

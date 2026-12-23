@@ -70,3 +70,16 @@
 - **Capacitación**: cursos (obligatorio, vigencia en meses), registros con vencimiento calculado (ajustado a fin de mes), cumplimiento (obligatorios no realizados o vencidos) y próximos vencimientos (solo cuenta la última realización).
 - **Fuera de alcance (v1)**: portal público de empleo, adjuntar CV, agenda de entrevistas, evaluaciones 360°, calibración, asignación de cursos con fecha límite.
 **Permisos**: `hcm.recruiting.read/manage/hire`, `hcm.onboarding.read/manage/self`, `hcm.performance.self/read/manage`, `hcm.training.read/manage`. **UI**: módulo «Talento». **Pruebas**: `talent.test.ts` (9).
+
+
+## T9.6 — Portal del empleado y gastos/viáticos con reembolso
+
+**Migración** `0053_hcm_expenses.sql`: categorías de gasto (cuenta contable, tope sin recibo, tarifa de viático), informes y líneas (las líneas de un informe enviado son inmutables por trigger), cuenta de reembolsos por pagar en `hcm_payroll_settings`.
+
+**Gastos**: el empleado crea informes (`EXP-0001`) con líneas; los viáticos se calculan **tarifa × días** en el servidor (se ignora el monto escrito). Política al enviar: recibo obligatorio sobre el tope de la categoría (por defecto $75), sin fechas futuras, sin líneas repetidas en el informe; avisa si una línea parece estar ya en otro informe. Aprobación por el supervisor directo (`hcm.expenses.review`) o un aprobador general (`hcm.expenses.approve`); **nadie aprueba su propio informe**; rechazar exige nota y devuelve el informe al empleado para corregir y reenviar. Al aprobar se contabiliza por evento (`hcm.expense.approved`: Dr cuentas de gasto por categoría, Cr reembolsos por pagar); registrar el reembolso (`hcm.expenses.pay`, ACH/cheque/efectivo) emite `hcm.expense.paid` (Dr reembolsos por pagar, Cr banco). Si falta la cuenta o el período está cerrado, la aprobación falla y el informe sigue enviado.
+
+**Portal** (`hcm.portal.self`): resumen propio (puesto, supervisor, pago, SSN enmascarado, vacaciones, solicitudes, tareas de incorporación, evaluaciones y capacitación por vencer, gastos pendientes y reembolsos), talonarios de pago de corridas aprobadas (solo las líneas del propio empleado; otros reciben 404) y edición de **datos de contacto únicamente** (teléfono, correo personal, dirección); nombre, pago, puesto y SSN siguen bajo control de RR. HH.
+
+**Fuera de alcance (v1)**: adjuntar imágenes de recibos (solo se marca si hay recibo y su referencia), tarifas GSA/IRS precargadas (las tarifas de viático las define la empresa), kilometraje, tarjetas corporativas, adelantos, reembolso dentro de la nómina.
+
+**Permisos**: `hcm.portal.self`, `hcm.expenses.submit/review/approve/read/manage/pay/admin`. **UI**: módulos «Mi portal» y «Gastos». **Pruebas**: `expense.test.ts` (7).
