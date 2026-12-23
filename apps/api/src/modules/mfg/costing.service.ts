@@ -123,7 +123,7 @@ export class CostingService {
   }
   /** Variance report across closed orders. */
   async variances(companyId: string, from?: string, to?: string) {
-    const rows = await this.q(`SELECT o.id FROM mfg_orders o WHERE o.company_id = $1 AND o.status = 'completed' AND ($2::date IS NULL OR o.completed_at::date >= $2) AND ($3::date IS NULL OR o.completed_at::date <= $3) ORDER BY o.completed_at DESC LIMIT 200`, [companyId, from ?? null, to ?? null]);
+    const rows = await this.q(`SELECT o.id FROM mfg_orders o WHERE o.company_id = $1 AND o.status = 'completed' AND (o.std_material + o.std_labor + o.std_overhead) > 0 AND ($2::date IS NULL OR o.completed_at::date >= $2) AND ($3::date IS NULL OR o.completed_at::date <= $3) ORDER BY o.completed_at DESC LIMIT 200`, [companyId, from ?? null, to ?? null]);
     const out = [];
     for (const r of rows) { const x = await this.orderCosts(companyId, r.id as string); const o = (await this.q('SELECT p.sku FROM mfg_orders o JOIN md_products p ON p.id = o.product_id WHERE o.id = $1', [r.id])).at(0); out.push({ ...x, sku: o?.sku as string }); }
     return out;
