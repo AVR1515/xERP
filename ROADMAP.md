@@ -204,7 +204,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T12.4** Contratos y suscripciones, facturación recurrente, renovaciones. · needs: Fase 7
 
 ### FASE 13 — Activos fijos y finanzas avanzadas
-- [ ] **T13.1** Activos fijos: altas, depreciación (múltiples métodos/libros), transferencias, bajas, revalorización. · needs: Fase 4
+- [x] **T13.1** Activos fijos: altas, depreciación (múltiples métodos/libros), transferencias, bajas, revalorización. · needs: Fase 4
 - [ ] **T13.2** Presupuestos, forecast, control presupuestal y **compromisos/obligaciones (encumbrances)**. · needs: Fase 3
 - [ ] **T13.3** Tesorería: flujo de caja proyectado, inversiones, préstamos, cobertura cambiaria. · needs: T4.6
 - [ ] **T13.4** Consolidación multi-entidad, eliminaciones intercompañía, conversión de moneda. · needs: Fase 3
