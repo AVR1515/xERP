@@ -20,6 +20,7 @@ import { TradeModule } from './modules/trade/trade.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { SvcModule } from './modules/service/svc.module';
 import { PrjModule } from './modules/projects/prj.module';
+import { CtrModule } from './modules/contracts/ctr.module';
 import { PosModule } from './modules/pos/pos.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { ProcModule } from './modules/proc/proc.module';
@@ -55,7 +56,7 @@ import { HealthController } from './health/health.controller';
     TaxModule,
     ApModule,
     ArModule, BankModule, InvModule, ProcModule, SalesModule, PosModule, HcmModule, MfgModule,
-    QaModule, MntModule, WmsModule, TmsModule, TradeModule, CrmModule, SvcModule, PrjModule, ReportsModule, FinReportsModule, PrintModule,
+    QaModule, MntModule, WmsModule, TmsModule, TradeModule, CrmModule, SvcModule, PrjModule, CtrModule, ReportsModule, FinReportsModule, PrintModule,
   ],
   controllers: [HealthController],
 })

@@ -44,3 +44,19 @@
 - Resumen: % avance, horas/costo reales vs presupuesto, EV = presupuesto × avance, CPI, EAC, facturado, por facturar, ingreso ganado (precio fijo), sobrefacturación y margen.
 
 **Límites v1:** sin dependencias entre tareas ni diagrama de Gantt, sin costeo a GL de la mano de obra del proyecto (WIP), sin hojas de horas semanales por empleado de HCM (los recursos pueden enlazar un empleado), sin impuestos por línea más allá del estado indicado, sin gastos de HCM enlazados.
+
+## T12.4 — Contratos y suscripciones
+
+**Alcance:** contratos recurrentes con líneas (servicio, cantidad, precio), período de facturación mensual/trimestral/anual, facturación programada hacia AR, renovaciones manuales y automáticas con escalamiento de precio, suspensión/cancelación e indicadores MRR/ARR.
+
+**Modelo (`0067_contracts.sql`):** `ctr_contracts`, `ctr_lines`, `ctr_invoices` (único por contrato + inicio de período → facturación idempotente), `ctr_events` (historial append-only).
+
+**Reglas:**
+- Ciclo: `draft → active ⇄ suspended → cancelled`; `active → expired`. Solo un borrador se edita; los precios cambian por renovación. Activar exige cuenta de ingresos.
+- Períodos anclados a la fecha de inicio (`addMonths` con ajuste de fin de mes, sin deriva). Se factura por adelantado: el período *k* vence a partir de su fecha de inicio. El último período se **prorratea por días** si el contrato termina antes.
+- `POST ctr/run {asOf}` (tarea diaria): factura los períodos vencidos (hasta 12 por contrato y corrida), renueva automáticamente los contratos con `auto_renew` cuyo fin ya pasó **después** de facturar lo anterior a precios antiguos, factura los nuevos períodos y marca como `expired` los contratos sin renovación ya totalmente facturados. Un error en un contrato no detiene a los demás (se reporta en `errors`).
+- Cada factura es un **borrador de AR** (impuesto por estado si el contrato lo indica); el posteo sigue en AR.
+- Renovación manual: solo desde `noticeDays` antes del fin; extiende `renewalMonths` y aplica `escalatorPct` a los precios unitarios (half-even, 4 decimales); queda en el historial.
+- MRR = total del período / meses; ARR = MRR × 12; resumen con contratos que vencen en 60 días.
+
+**Límites v1:** sin cambios de cantidad a mitad de período (amendments con prorrateo), sin facturación en mora ni reglas de reconocimiento de ingreso diferido (ASC 606), sin notificaciones de renovación, sin cobro automático con tarjeta; reanudar un contrato suspendido factura los períodos acumulados.
