@@ -12,6 +12,7 @@ import { InvModule } from './modules/inv/inv.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { HcmModule } from './modules/hcm/hcm.module';
 import { MfgModule } from './modules/mfg/mfg.module';
+import { MntModule } from './modules/maintenance/mnt.module';
 import { QaModule } from './modules/qa/qa.module';
 import { PosModule } from './modules/pos/pos.module';
 import { SalesModule } from './modules/sales/sales.module';
@@ -48,7 +49,7 @@ import { HealthController } from './health/health.controller';
     TaxModule,
     ApModule,
     ArModule, BankModule, InvModule, ProcModule, SalesModule, PosModule, HcmModule, MfgModule,
-    QaModule, ReportsModule, FinReportsModule, PrintModule,
+    QaModule, MntModule, ReportsModule, FinReportsModule, PrintModule,
   ],
   controllers: [HealthController],
 })

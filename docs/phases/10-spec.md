@@ -71,3 +71,17 @@
 - **Permisos**: `qa.plans.read/manage`, `qa.inspections.read/execute`, `qa.ncr.read/manage`, `qa.capa.read/manage`. **UI**: módulo «Calidad» con indicadores y pestañas Inspecciones, No conformidades, CAPA y Planes.
 - **Pruebas** `qa.test.ts` (6): reglas de juicio y severidad, planes, bloqueo de órdenes, NCR automática, ciclo NCR→CAPA→cierre, resumen, aislamiento por empresa y permisos.
 - Fuera de alcance (v1): muestreo estadístico (AQL), control estadístico de procesos, inspección de recepción de compras y movimiento automático de inventario por la disposición (desechar/retrabajar se registra pero no genera ajuste), adjuntos y firmas electrónicas.
+
+## T10.6 — Mantenimiento de equipos
+
+**Migración** `0059_maintenance.sql`: `mnt_assets`, `mnt_plans`, `mnt_orders`, `mnt_order_parts`. Módulo API `modules/maintenance` (`/mnt/*`), numeración `MT-00001`, tipo de movimiento de inventario de sistema `MAINTENANCE_ISSUE`. Licencia: módulo `mfg`.
+
+- **Equipos**: código único por empresa, centro de trabajo opcional, serie, ubicación y tarifa de mano de obra por hora. Un equipo está **fuera de servicio** mientras tenga una orden abierta marcada como «equipo detenido». No se puede retirar con órdenes abiertas (al retirar se desactivan sus planes).
+- **Mantenimiento preventivo**: planes por equipo con intervalo en días y primera fecha. `POST mnt/plans/generate {leadDays}` abre una orden preventiva por cada plan activo vencido (o que vence dentro del plazo de anticipación) que no tenga ya una orden abierta (índice único parcial lo garantiza). Al completar la orden, el plan se reprograma **desde el día en que se hizo el trabajo**.
+- **Mantenimiento correctivo**: se reporta una falla (prioridad *alta* por defecto si detiene el equipo); flujo `abierta → en curso → completada` (o `cancelada` mientras esté abierta y sin repuestos).
+- **Repuestos**: se entregan desde inventario a la orden (`MAINTENANCE_ISSUE`, valorado al costo de inventario, valida existencias y ubicación); el costo se acumula en la orden. Contablemente sale como una salida de inventario normal (cuenta de costo de ventas/gasto configurada en inventario).
+- **Cierre**: resolución, minutos de mano de obra (costo = minutos/60 × tarifa del equipo) y minutos de paro. Costo total = mano de obra + repuestos.
+- **Confiabilidad** (`GET mnt/metrics?days`): por equipo y período — fallas (correctivas completadas), disponibilidad = 1 − paro/período, **MTTR** (paro promedio por falla), **MTBF** (tiempo operativo/fallas), órdenes preventivas vs total y costos de mano de obra y repuestos.
+- **Permisos**: `mnt.assets.read/manage`, `mnt.orders.read/manage/execute`. **UI**: módulo «Mantenimiento» con pestañas Órdenes de trabajo (reportar falla, generar preventivos, detalle con repuestos y cierre), Equipos (más planes preventivos) y Confiabilidad.
+- **Pruebas** `mnt.test.ts` (6): reglas (reprogramación, costo de mano de obra, MTTR/MTBF) y API (equipos, generación y reprogramación de preventivos, falla con repuestos y paro, métricas, cancelación, retiro, aislamiento y autenticación).
+- Fuera de alcance (v1): mantenimiento por contador/horas de uso, jerarquía de equipos, cronograma por calendario/técnico, solicitudes de trabajo desde el portal, contabilización del gasto de mantenimiento en una cuenta propia (hoy usa la de salidas de inventario) y adjuntos.
