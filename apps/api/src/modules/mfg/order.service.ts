@@ -206,6 +206,7 @@ export class OrderService {
       const o = await this.lockOrder(c, companyId, id);
       if (o.status !== 'in_progress') throw new ConflictException('Only in-progress orders can be completed');
       if (D(o.qty_good as string).lte(0)) throw new BadRequestException('Report at least one good unit before completing the order');
+      if ((await this.q(`SELECT 1 FROM qa_plans p WHERE p.company_id = $1 AND p.product_id = $2 AND p.blocking AND p.status = 'active' AND NOT EXISTS (SELECT 1 FROM qa_inspections i WHERE i.plan_id = p.id AND i.order_id = $3 AND i.status = 'passed') LIMIT 1`, [companyId, o.product_id, id], c))[0]) throw new ConflictException('A passed quality inspection is required before this order can be completed');
       left = D(o.material_value as string).plus(o.labor_value as string).plus(o.overhead_value as string).minus(o.received_value as string).minus(o.variance_value as string);
       await this.q(`UPDATE mfg_orders SET status = 'completed', completed_at = now(), variance_value = variance_value + $2, settled_at = now(), version = version + 1 WHERE id = $1`, [id, left.toFixed(2)], c);
       await this.event(c, companyId, user, id, { kind: 'complete', date: today(), qty: o.qty_good as string, value: left.toFixed(2), memo: 'value = cost left in WIP, closed to variance' });

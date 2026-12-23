@@ -58,3 +58,16 @@
 - **Permisos**: `mfg.costing.read`. **UI**: pestaña «Costeo» (costo estándar por producto, variaciones de órdenes terminadas, cuentas de costeo) y mano de obra/indirectos en el detalle de la orden.
 - **Pruebas** `costing.test.ts` (7): acumulación multinivel, ciclos, conversión, análisis de variaciones, absorción en WIP y asientos, cierre con variación, aislamiento por empresa.
 - Fuera de alcance (v1): reparto de costo entre coproductos (los subproductos siguen a costo 0), costeo por actividades, revaluación automática del estándar, variación de eficiencia de la mano de obra por separado de la de tarifa.
+
+## T10.5 — Calidad: planes de inspección, no conformidades y CAPA
+
+**Migración** `0058_qa.sql`: `qa_plans` + `qa_plan_chars`, `qa_inspections` + `qa_results`, `qa_ncrs`, `qa_capas` + `qa_capa_actions`. Módulo API `modules/qa` (`/qa/*`), numeración `QI-0001`, `NCR-0001`, `CAPA-0001`. Licencia: módulo `mfg`.
+
+- **Planes de inspección** por producto, con características: *medida* (límites mínimo/máximo inclusivos, unidad) o *pasa/falla*; cada una puede ser **crítica**. Un plan puede ser **obligatorio** (`blocking`): la orden de producción de ese producto no se puede completar sin una inspección **aprobada** vinculada a la orden (una rechazada no cuenta).
+- **Inspecciones**: se crean contra un plan (opcionalmente ligadas a una orden y a un lote) y se registran con todas las lecturas a la vez (faltantes, duplicadas o ajenas al plan se rechazan). Aprueba solo si **todas** las características pasan. Si falla, se rechazan las unidades indicadas (por defecto todas) y se abre **automáticamente una no conformidad** con la severidad calculada: *crítica* si falla una característica crítica, *mayor* si fallan varias, *menor* si falla una.
+- **No conformidades (NCR)**: manuales o automáticas; flujo `abierta → con disposición (usar tal cual / retrabajar / desechar / devolver al proveedor, con causa) → cerrada`. Una NCR **crítica** no se cierra sin al menos una CAPA, y ninguna se cierra con CAPA abiertas.
+- **CAPA** (correctiva/preventiva): título, causa raíz, fecha, lista de acciones con responsable; pasa a *en curso* al completar la primera acción, **verificada** cuando todas las acciones están hechas y se documenta la efectividad, y **cerrada** solo después de verificar. No admite acciones nuevas una vez verificada.
+- **Indicadores** (`GET qa/summary`): inspecciones, tasa de aprobación, tasa de defectos por unidades, NCR abiertas por severidad, CAPA abiertas y vencidas, inspecciones pendientes.
+- **Permisos**: `qa.plans.read/manage`, `qa.inspections.read/execute`, `qa.ncr.read/manage`, `qa.capa.read/manage`. **UI**: módulo «Calidad» con indicadores y pestañas Inspecciones, No conformidades, CAPA y Planes.
+- **Pruebas** `qa.test.ts` (6): reglas de juicio y severidad, planes, bloqueo de órdenes, NCR automática, ciclo NCR→CAPA→cierre, resumen, aislamiento por empresa y permisos.
+- Fuera de alcance (v1): muestreo estadístico (AQL), control estadístico de procesos, inspección de recepción de compras y movimiento automático de inventario por la disposición (desechar/retrabajar se registra pero no genera ajuste), adjuntos y firmas electrónicas.

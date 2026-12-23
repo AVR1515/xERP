@@ -189,7 +189,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T10.2** Órdenes de producción: consumo, mermas, subproductos, reporte de avance. · needs: T10.1
 - [x] **T10.3** MRP y plan maestro de producción, capacidad finita/infinita. · needs: T10.2, T6.2
 - [x] **T10.4** Costeo de producción y análisis de variaciones. · needs: T10.2, T3.4
-- [ ] **T10.5** Calidad: planes de inspección, no conformidades, CAPA. · needs: T10.2
+- [x] **T10.5** Calidad: planes de inspección, no conformidades, CAPA. · needs: T10.2
 - [ ] **T10.6** Mantenimiento de equipos (preventivo/correctivo, repuestos, órdenes de trabajo). · needs: T5.1
 
 ### FASE 11 — Logística y almacén avanzado (`wms`, `tms`)
