@@ -6,6 +6,7 @@ import type { AuthedRequest } from '../iam/auth.guard';
 import { CompanyScoped, RequirePermission } from '../iam/permissions';
 import { bomLineIn, qty, routingOpIn, uuid } from './bom-rules';
 import { MfgService } from './mfg.service';
+import { CostingService } from './costing.service';
 import { MrpService } from './mrp.service';
 import { OrderService } from './order.service';
 import { issueIn, orderIn, progressIn, reportIn } from './order-rules';
@@ -51,7 +52,7 @@ export class MfgOrderController {
   constructor(private readonly s: OrderService) {}
   @CompanyScoped() @RequirePermission('mfg.orders.read') @Get() list(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.list(r.companyId!, parse(z.object({ status: z.enum(['draft', 'released', 'in_progress', 'completed', 'cancelled']).optional() }), q).status); }
   @CompanyScoped() @RequirePermission('mfg.orders.read') @Get('settings') settings(@Req() r: AuthedRequest) { return this.s.settings(r.companyId!); }
-  @CompanyScoped() @RequirePermission('mfg.orders.manage') @Put('settings') setSettings(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.setSettings(r.companyId!, r.user!, parse(z.object({ wipAccountId: uuid.nullable() }), b).wipAccountId); }
+  @CompanyScoped() @RequirePermission('mfg.orders.manage') @Put('settings') setSettings(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.setSettings(r.companyId!, r.user!, parse(z.object({ wipAccountId: uuid.nullable().optional(), laborAppliedAccountId: uuid.nullable().optional(), overheadAppliedAccountId: uuid.nullable().optional(), varianceAccountId: uuid.nullable().optional() }), b)); }
   @CompanyScoped() @RequirePermission('mfg.orders.read') @Get(':id') get(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.get(r.companyId!, id); }
   @CompanyScoped() @RequirePermission('mfg.orders.manage') @Post() create(@Req() r: AuthedRequest, @Body() b: unknown) { return this.s.create(r.companyId!, r.user!, parse(orderIn, b)); }
   @CompanyScoped() @RequirePermission('mfg.orders.manage') @Put(':id') update(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.update(r.companyId!, r.user!, id, parse(orderIn.pick({ quantity: true, plannedStart: true, plannedEnd: true, notes: true }).partial().extend({ version: z.number().int() }), b)); }
@@ -82,4 +83,14 @@ export class MfgMrpController {
   @CompanyScoped() @RequirePermission('mfg.mrp.manage') @Post('items/:id/convert') convert(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() b: unknown) { return this.s.convert(r.companyId!, r.user!, id, parse(z.object({ sourceLocationId: uuid.optional(), outputLocationId: uuid.optional() }), b)); }
   @CompanyScoped() @RequirePermission('mfg.mrp.manage') @Post('items/:id/dismiss') dismiss(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.dismiss(r.companyId!, r.user!, id); }
   @CompanyScoped() @RequirePermission('mfg.mrp.read') @Get('capacity') capacity(@Req() r: AuthedRequest, @Query() q: unknown) { return this.s.capacity(r.companyId!, parse(z.object({ mode: z.enum(['finite', 'infinite']).default('infinite'), from: isoD.optional(), days: z.coerce.number().int().min(1).max(180).optional(), runId: uuid.optional() }), q)); }
+}
+
+@ApiTags('mfg')
+@ApiBearerAuth()
+@Controller('mfg/costing')
+export class MfgCostingController {
+  constructor(private readonly s: CostingService) {}
+  @CompanyScoped() @RequirePermission('mfg.costing.read') @Get('rollup/:productId') rollup(@Req() r: AuthedRequest, @Param('productId', ParseUUIDPipe) id: string) { return this.s.rollupFor(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('mfg.costing.read') @Get('orders/:id') order(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.s.orderCosts(r.companyId!, id); }
+  @CompanyScoped() @RequirePermission('mfg.costing.read') @Get('variances') variances(@Req() r: AuthedRequest, @Query() q: unknown) { const x = parse(z.object({ from: isoD.optional(), to: isoD.optional() }), q); return this.s.variances(r.companyId!, x.from, x.to); }
 }

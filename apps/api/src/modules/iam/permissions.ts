@@ -177,6 +177,7 @@ export const PERMISSIONS = [
   { code: 'mfg.mrp.read', description: 'View planning parameters, the master schedule, MRP runs and capacity' },
   { code: 'mfg.mrp.manage', description: 'Maintain planning parameters and the master schedule; convert or dismiss MRP suggestions' },
   { code: 'mfg.mrp.run', description: 'Run MRP' },
+  { code: 'mfg.costing.read', description: 'View standard cost roll-ups, order costs and production variances' },
   { code: 'sales.portal.manage', description: 'Link users to customers for the customer portal' },
   { code: 'sales.portal.use', description: 'Use the customer portal: catalog, orders, shipments and invoices of the own customer' },
   { code: 'pos.sales.create', description: 'Ring up point-of-sale sales and sync offline sales' },

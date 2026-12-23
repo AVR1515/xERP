@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../iam/iam.service';
 import { InvGlService } from '../inv/inv-gl.service';
 import { InvService } from '../inv/inv.service';
+import { CostingService } from './costing.service';
 import { NumberingService } from '../platform/numbering.service';
 import { backflushIssue, byproductQty, materialCoverage, maxGood, orderMaterials, outputUnitCost } from './order-rules';
 import type { BomDef } from './bom-rules';
@@ -19,7 +20,7 @@ export interface OrderIn { productId: string; quantity: string; plannedStart?: s
 
 @Injectable()
 export class OrderService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly numbering: NumberingService, private readonly inv: InvService, private readonly invGl: InvGlService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly numbering: NumberingService, private readonly inv: InvService, private readonly invGl: InvGlService, private readonly costing: CostingService) {}
   private q(sql: string, p: unknown[], c?: PoolClient) { return (c ?? this.pool).query(sql, p).then((r) => r.rows as Row[]); }
   private async tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();
@@ -27,16 +28,8 @@ export class OrderService {
   }
 
   // ---- settings ----------------------------------------------------------------------------------------
-  async settings(companyId: string) { return { wipAccountId: ((await this.q('SELECT wip_account_id AS a FROM mfg_settings WHERE company_id = $1', [companyId]))[0]?.a as string | null | undefined) ?? null }; }
-  async setSettings(companyId: string, user: AuthUser, wipAccountId: string | null) {
-    if (wipAccountId) {
-      const a = (await this.q('SELECT type, is_postable FROM gl_accounts WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL', [wipAccountId, companyId]))[0];
-      if (!a || a.type !== 'asset' || !a.is_postable) throw new BadRequestException('The work-in-process account must be a postable asset account');
-    }
-    await this.q('INSERT INTO mfg_settings (company_id, wip_account_id) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET wip_account_id = $2, updated_at = now()', [companyId, wipAccountId]);
-    await this.audit.record({ entity: 'mfg_settings', entityId: companyId, action: 'update', after: { wipAccountId }, companyId, actor: who(user) });
-    return this.settings(companyId);
-  }
+  settings(companyId: string) { return this.costing.settings(companyId); }
+  setSettings(companyId: string, user: AuthUser, i: Parameters<CostingService['setSettings']>[2]) { return this.costing.setSettings(companyId, user, i); }
 
   // ---- queries -----------------------------------------------------------------------------------------
   list(companyId: string, status?: string) {
@@ -44,7 +37,7 @@ export class OrderService {
     return this.q(`SELECT o.id, o.number, o.product_id, p.sku, p.name AS product_name, o.quantity::text AS quantity, o.qty_good::text AS qty_good, o.qty_scrap::text AS qty_scrap, o.status, o.planned_start::text AS planned_start, o.planned_end::text AS planned_end, o.version FROM mfg_orders o JOIN md_products p ON p.id = o.product_id WHERE ${w} ORDER BY o.created_at DESC LIMIT 300`, params);
   }
   async get(companyId: string, id: string): Promise<Row & { materials: Row[]; ops: Row[]; outputs: Row[]; events: Row[] }> {
-    const o = (await this.q(`SELECT o.id, o.number, o.product_id, p.sku, p.name AS product_name, o.bom_id, o.routing_id, o.quantity::text AS quantity, o.qty_good::text AS qty_good, o.qty_scrap::text AS qty_scrap, o.status, o.planned_start::text AS planned_start, o.planned_end::text AS planned_end, o.source_location_id, o.output_location_id, o.material_value::text AS material_value, o.received_value::text AS received_value, o.notes, o.version FROM mfg_orders o JOIN md_products p ON p.id = o.product_id WHERE o.id = $1 AND o.company_id = $2`, [id, companyId]))[0];
+    const o = (await this.q(`SELECT o.id, o.number, o.product_id, p.sku, p.name AS product_name, o.bom_id, o.routing_id, o.quantity::text AS quantity, o.qty_good::text AS qty_good, o.qty_scrap::text AS qty_scrap, o.status, o.planned_start::text AS planned_start, o.planned_end::text AS planned_end, o.source_location_id, o.output_location_id, o.material_value::text AS material_value, o.received_value::text AS received_value, o.labor_value::text AS labor_value, o.overhead_value::text AS overhead_value, o.variance_value::text AS variance_value, o.notes, o.version FROM mfg_orders o JOIN md_products p ON p.id = o.product_id WHERE o.id = $1 AND o.company_id = $2`, [id, companyId]))[0];
     if (!o) throw new NotFoundException('Production order not found');
     const materials = await this.q(`SELECT m.id, m.component_id, p.sku, p.name, m.qty_required::text AS qty_required, m.qty_issued::text AS qty_issued, m.qty_scrapped::text AS qty_scrapped FROM mfg_order_materials m JOIN md_products p ON p.id = m.component_id WHERE m.order_id = $1 ORDER BY p.sku`, [id]);
     const ops = await this.q(`SELECT x.id, x.seq, x.name, w.code AS work_center, x.setup_minutes::text AS setup_minutes, x.run_minutes::text AS run_minutes, x.qty_good::text AS qty_good, x.qty_scrap::text AS qty_scrap, x.actual_minutes::text AS actual_minutes, x.status FROM mfg_order_ops x JOIN mfg_work_centers w ON w.id = x.work_center_id WHERE x.order_id = $1 ORDER BY x.seq`, [id]);
@@ -56,7 +49,7 @@ export class OrderService {
     await this.q('INSERT INTO mfg_order_events (id, order_id, company_id, kind, event_date, product_id, qty, value, memo, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [uuidv7(), orderId, companyId, e.kind, e.date, e.productId ?? null, e.qty ?? null, e.value ?? null, e.memo ?? null, user.id], c);
   }
   private async lockOrder(c: PoolClient, companyId: string, id: string) {
-    const o = (await this.q('SELECT id, number, product_id, status, quantity::text AS quantity, qty_good::text AS qty_good, source_location_id, output_location_id, material_value::text AS material_value, received_value::text AS received_value, version FROM mfg_orders WHERE id = $1 AND company_id = $2 FOR UPDATE', [id, companyId], c))[0];
+    const o = (await this.q('SELECT id, number, product_id, status, quantity::text AS quantity, qty_good::text AS qty_good, source_location_id, output_location_id, material_value::text AS material_value, received_value::text AS received_value, labor_value::text AS labor_value, overhead_value::text AS overhead_value, variance_value::text AS variance_value, version FROM mfg_orders WHERE id = $1 AND company_id = $2 FOR UPDATE', [id, companyId], c))[0];
     if (!o) throw new NotFoundException('Production order not found');
     return o;
   }
@@ -114,6 +107,7 @@ export class OrderService {
       for (const m of mats) await this.q('INSERT INTO mfg_order_materials (id, order_id, company_id, component_id, qty_required) VALUES ($1,$2,$3,$4,$5)', [uuidv7(), id, companyId, m.componentId, m.quantity], c);
       for (const out of await this.q('SELECT product_id, quantity::text AS quantity FROM mfg_bom_outputs WHERE bom_id = $1', [bom.id], c)) await this.q('INSERT INTO mfg_order_outputs (id, order_id, company_id, product_id, qty_planned) VALUES ($1,$2,$3,$4,$5)', [uuidv7(), id, companyId, out.product_id, byproductQty(out.quantity as string, bom.base as string, o.quantity as string)], c);
       if (bom.routing_id) for (const op of await this.q('SELECT seq, name, work_center_id, setup_minutes, run_minutes FROM mfg_routing_ops WHERE routing_id = $1 ORDER BY seq', [bom.routing_id], c)) await this.q('INSERT INTO mfg_order_ops (id, order_id, company_id, seq, name, work_center_id, setup_minutes, run_minutes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [uuidv7(), id, companyId, op.seq, op.name, op.work_center_id, op.setup_minutes, op.run_minutes], c);
+      await this.costing.snapshot(c, companyId, id, o.product_id as string);
       await this.q(`UPDATE mfg_orders SET status = 'released', bom_id = $2, routing_id = $3, released_at = now(), version = version + 1 WHERE id = $1`, [id, bom.id, bom.routing_id ?? null], c);
       await this.event(c, companyId, user, id, { kind: 'release', date: today(), memo: `${mats.length} materials` });
       await this.audit.record({ entity: 'mfg_order', entityId: id, action: 'release', after: { materials: mats.length }, companyId, actor: who(user) }, c);
@@ -166,7 +160,7 @@ export class OrderService {
         const need = (await this.q('SELECT id, qty_required::text AS req, qty_issued::text AS iss FROM mfg_order_materials WHERE order_id = $1', [id], c)).map((m) => ({ materialId: m.id as string, quantity: backflushIssue(m.req as string, m.iss as string, o.quantity as string, goodAfter.toFixed()) })).filter((l) => D(l.quantity).gt(0));
         if (need.length) await this.issueMaterials(c, companyId, user, o, date, need);
       }
-      const wip = D(o.material_value as string).minus(o.received_value as string);
+      const wip = D(o.material_value as string).plus(o.labor_value as string).plus(o.overhead_value as string).minus(o.received_value as string);
       const cov = materialCoverage((await this.q('SELECT qty_required::text AS required, qty_issued::text AS issued FROM mfg_order_materials WHERE order_id = $1', [id], c)) as { required: string; issued: string }[]);
       const unit = outputUnitCost(wip.toFixed(2), o.quantity as string, o.qty_good as string, good.toFixed(), cov);
       const outs = await this.q('SELECT id, product_id, qty_planned::text AS planned FROM mfg_order_outputs WHERE order_id = $1', [id], c);
@@ -187,6 +181,7 @@ export class OrderService {
     void this.invGl.autoPost(companyId); return this.get(companyId, id);
   }
   async progress(companyId: string, user: AuthUser, id: string, opId: string, i: { goodQuantity: string; scrapQuantity?: string; minutes?: string; date?: string }) {
+    const ref: { v?: { evId: string; number: string; conv: { labor: string; overhead: string } } } = {};
     await this.tx(async (c) => {
       const o = await this.lockOrder(c, companyId, id);
       if (!['released', 'in_progress'].includes(o.status as string)) throw new ConflictException('Progress can only be reported on released or in-progress orders');
@@ -198,19 +193,26 @@ export class OrderService {
       if (newGood.gt(maxGood(o.quantity as string))) throw new BadRequestException('The quantity exceeds the order quantity');
       await this.q(`UPDATE mfg_order_ops SET qty_good = qty_good + $2, qty_scrap = qty_scrap + $3, actual_minutes = actual_minutes + $4, status = CASE WHEN qty_good + $2 >= $5 THEN 'done' ELSE status END WHERE id = $1`, [opId, i.goodQuantity, i.scrapQuantity ?? '0', i.minutes ?? '0', o.quantity], c);
       await this.q(`UPDATE mfg_orders SET status = 'in_progress', version = version + 1 WHERE id = $1`, [id], c);
-      await this.event(c, companyId, user, id, { kind: 'progress', date: i.date ?? today(), qty: i.goodQuantity, memo: `op ${op.seq as number}${i.minutes ? ` · ${i.minutes} min` : ''}` });
+      const conv = D(i.minutes ?? '0').gt(0) ? await this.costing.applyConversion(c, companyId, id, opId, i.minutes!) : { labor: '0', overhead: '0' };
+      await this.event(c, companyId, user, id, { kind: 'progress', date: i.date ?? today(), qty: i.goodQuantity, value: D(conv.labor).plus(conv.overhead).toFixed(2), memo: `op ${op.seq as number}${i.minutes ? ` · ${i.minutes} min` : ''}` });
+      ref.v = { evId: (await this.q('SELECT id FROM mfg_order_events WHERE order_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1', [id], c))[0]!.id as string, number: o.number as string, conv };
     });
+    if (ref.v && (D(ref.v.conv.labor).gt(0) || D(ref.v.conv.overhead).gt(0))) await this.costing.postConversion(companyId, ref.v.evId, i.date ?? today(), ref.v.number, ref.v.conv);
     return this.get(companyId, id);
   }
   async complete(companyId: string, user: AuthUser, id: string) {
+    let left = D(0); let number = '';
     await this.tx(async (c) => {
       const o = await this.lockOrder(c, companyId, id);
       if (o.status !== 'in_progress') throw new ConflictException('Only in-progress orders can be completed');
       if (D(o.qty_good as string).lte(0)) throw new BadRequestException('Report at least one good unit before completing the order');
-      await this.q(`UPDATE mfg_orders SET status = 'completed', completed_at = now(), version = version + 1 WHERE id = $1`, [id], c);
-      await this.event(c, companyId, user, id, { kind: 'complete', date: today(), qty: o.qty_good as string, value: D(o.material_value as string).minus(o.received_value as string).toFixed(2), memo: 'value = material left in WIP' });
-      await this.audit.record({ entity: 'mfg_order', entityId: id, action: 'complete', after: { good: o.qty_good }, companyId, actor: who(user) }, c);
+      left = D(o.material_value as string).plus(o.labor_value as string).plus(o.overhead_value as string).minus(o.received_value as string).minus(o.variance_value as string);
+      await this.q(`UPDATE mfg_orders SET status = 'completed', completed_at = now(), variance_value = variance_value + $2, settled_at = now(), version = version + 1 WHERE id = $1`, [id, left.toFixed(2)], c);
+      await this.event(c, companyId, user, id, { kind: 'complete', date: today(), qty: o.qty_good as string, value: left.toFixed(2), memo: 'value = cost left in WIP, closed to variance' });
+      number = o.number as string;
+      await this.audit.record({ entity: 'mfg_order', entityId: id, action: 'complete', after: { good: o.qty_good, variance: left.toFixed(2) }, companyId, actor: who(user) }, c);
     });
+    await this.costing.postVariance(companyId, id, number, left.toFixed(2), today());
     return this.get(companyId, id);
   }
   async cancel(companyId: string, user: AuthUser, id: string) {
