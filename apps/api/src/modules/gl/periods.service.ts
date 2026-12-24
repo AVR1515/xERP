@@ -1,3 +1,4 @@
+import { closeBlockers } from './close-checks';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { uuidv7 } from '../../common/uuid';
@@ -50,6 +51,7 @@ export class PeriodsService {
     const t = transition(p.status as PeriodStatus, action);
     if ('error' in t) throw new ConflictException(t.error);
     if (action === 'reopen' && p.year_status === 'closed') throw new ConflictException('The fiscal year is closed; its periods cannot be reopened');
+    if (action === 'close') { const blockers = await closeBlockers(this.pool, companyId, id); if (blockers.length) throw new ConflictException(`The close checklist is incomplete: ${blockers.join('; ')}`); }
     if (action === 'close' && !p.is_adjustment) {
       // Periods close in order: an earlier regular period still open blocks closing a later one.
       const earlier = await this.q(`SELECT name FROM gl_periods WHERE company_id = $1 AND is_adjustment = false AND start_date < $2 AND status IN ('open', 'future') LIMIT 1`, [companyId, day(p.start_date)]);

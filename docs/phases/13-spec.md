@@ -64,3 +64,17 @@
 - Permisos: `con.groups.read/manage`, `con.adjustments.manage`, `con.reports.read`; el usuario debe tener acceso a todas las empresas miembro. Licencia: módulo `con`.
 
 **Límites v1:** patrimonio de subsidiarias convertido a tasa de cierre (no se guarda tasa histórica); el interés minoritario es un dato informativo (no se reclasifica dentro del patrimonio); sin eliminación automática de inversión en subsidiaria ni de utilidades intercompañía en inventario; una sola jerarquía (sin sub-consolidaciones); sin periodos de comparación.
+
+## T13.5 — Libros paralelos y cierres avanzados
+
+**Alcance:** sobre los libros (`gl_books`, T3.1) y el cierre de año (T3.7) ya existentes: sincronización de libros paralelos con el libro principal, conciliación entre libros y lista de cierre de periodo.
+
+**Libros paralelos:** un libro es de tipo `gaap` (US GAAP/FASB/GASB según el plan de cuentas y fondos), `ifrs`, `fiscal`, `management` u `other`. 
+- `POST gl/books/:id/sync {through}` copia al libro paralelo los asientos **publicados** del libro principal (sin asientos de cierre), con las mismas líneas, dimensiones, centros de costo y fondos. Es idempotente por asiento origen (`source = sync:<libro>`, `source_ref` = asiento principal) y respeta los periodos: los que caen en periodos cerrados se informan en `failed`. 
+- Los ajustes propios de un libro (p. ej. depreciación fiscal acelerada) son asientos normales con `bookId` del libro paralelo; no se vuelven a sincronizar.
+- `GET gl/reports/book-comparison?bookId&asOf&onlyDifferences` compara cuenta por cuenta principal vs paralelo, con el efecto en activos, pasivos, patrimonio y resultado (conciliación GAAP vs fiscal). `GET gl/books-status` muestra cuántos asientos faltan por sincronizar.
+- El cierre de año ya genera asientos de cierre por libro y por fondo (T3.7); no cambia.
+
+**Lista de cierre de periodo (opt-in):** `POST gl/close/:periodId/init` crea 7 tareas: 3 **automáticas** evaluadas en vivo (sin asientos sin publicar en el periodo; sin eventos de contabilización fallidos; libros paralelos sincronizados) y 4 **manuales** con firma (conciliaciones bancarias, devengos/depreciación, intercompañía, visto bueno del contralor) que quedan auditadas. `POST gl/close/:periodId/close` cierra el periodo solo si todo está listo; además, **cerrar el periodo por la vía directa también se bloquea** mientras exista una lista incompleta. Permisos: `gl.books.sync/compare`, `gl.close.read/manage`. Migración `0072_gl_close_tasks.sql`.
+
+**Límites v1:** la lista es fija (sin plantillas editables ni asignación de responsables/fechas límite); no hay conversión de políticas contables (p. ej. diferir ingresos distinto por libro) más allá de asientos de ajuste manuales; el mapeo de cuentas entre libros es 1:1 (mismo plan de cuentas); los paquetes de reporte GASB/FASB (formatos legales) llegan con los country-packs de la Fase 14.
