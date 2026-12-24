@@ -37,6 +37,7 @@ import { PrintModule } from './modules/print/print.module';
 import { ArModule } from './modules/ar/ar.module';
 import { GlModule } from './modules/gl/gl.module';
 import { MasterdataModule } from './modules/masterdata/masterdata.module';
+import { NoCodeModule } from './modules/nocode/nocode.module';
 import { WorkflowModule } from './modules/workflow/workflow.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { OrgModule } from './modules/org/org.module';
@@ -59,6 +60,7 @@ import { HealthController } from './health/health.controller';
     LocaleModule,
     PlatformModule,
     WorkflowModule,
+    NoCodeModule,
     MasterdataModule,
     GlModule,
     TaxModule,

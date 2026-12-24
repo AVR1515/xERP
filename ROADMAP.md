@@ -219,7 +219,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 ### FASE 15 — Plataforma de extensibilidad
 - [x] **T15.1** API pública versionada, claves/OAuth2, límites de uso, SDK TypeScript y documentación. · needs: Fase 1
 - [x] **T15.2** Webhooks y bus de eventos configurable; conectores (correo, bancos, e-commerce, almacenamiento). · needs: T15.1
-- [ ] **T15.3** Constructor de flujos y formularios sin código; reglas de negocio configurables. · needs: T1.9, T1.8
+- [x] **T15.3** Constructor de flujos y formularios sin código; reglas de negocio configurables. · needs: T1.9, T1.8
 - [ ] **T15.4** Sistema de plugins/extensiones con sandbox, permisos y licencias. · needs: T15.1
 - [ ] **T15.5** Portales de clientes, proveedores y empleados. · needs: T15.1
 
