@@ -207,7 +207,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T13.1** Activos fijos: altas, depreciación (múltiples métodos/libros), transferencias, bajas, revalorización. · needs: Fase 4
 - [x] **T13.2** Presupuestos, forecast, control presupuestal y **compromisos/obligaciones (encumbrances)**. · needs: Fase 3
 - [x] **T13.3** Tesorería: flujo de caja proyectado, inversiones, préstamos, cobertura cambiaria. · needs: T4.6
-- [ ] **T13.4** Consolidación multi-entidad, eliminaciones intercompañía, conversión de moneda. · needs: Fase 3
+- [x] **T13.4** Consolidación multi-entidad, eliminaciones intercompañía, conversión de moneda. · needs: Fase 3
 - [ ] **T13.5** Libros paralelos (US GAAP / GASB / FASB / fiscal) y cierres avanzados. · needs: T3.7
 
 ### FASE 14 — Paquetes de país y cumplimiento

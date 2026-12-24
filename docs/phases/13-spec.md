@@ -48,3 +48,19 @@
 - Permisos: `tr.forecast.read/manage`, `tr.loans.read/manage/pay`, `tr.investments.read/manage`, `tr.hedges.read/manage`. Licencia: módulo `tr`.
 
 **Límites v1:** sin pagos anticipados ni refinanciamiento de préstamos, sin devengo mensual de intereses (se reconoce al pagar/vencer), sin inversiones de renta variable ni amortización de primas/descuentos, sin contabilidad de cobertura (hedge accounting) ni valuación contable del forward no realizado, liquidación solo neta, y el flujo no incluye nómina, impuestos ni ventas/compras proyectadas sin documento (se cargan como partidas manuales).
+
+## T13.4 — Consolidación multi-entidad
+
+**Alcance:** grupos de consolidación sobre varias empresas (`company_id`), con conversión de moneda, participación, eliminaciones intercompañía y ajustes manuales. Solo lectura sobre el libro mayor: no genera asientos en las empresas.
+
+**Modelo (`0071_consolidation.sql`):** `con_groups` (empresa dueña + moneda de reporte), `con_members` (participación % y método `full`/`proportional`), `con_account_maps` (cuenta de la empresa → código de grupo; sin mapeo se agrupa por código de cuenta), `con_elim_rules`, `con_adjustments`.
+
+**Reglas:**
+- Saldos por empresa al corte `asOf` (asientos publicados, base de la empresa). Resultados (ingresos/gastos) del periodo `from` (por defecto 1-ene del año) sin asientos de cierre; el resultado de periodos anteriores se muestra como `RE-PRIOR` en patrimonio, de modo que el balance siempre cuadra.
+- **Conversión:** activos/pasivos/patrimonio a la tasa de cierre (`findRate` de la empresa dueña, con respaldo en la de la miembro); ingresos/gastos a la **tasa promedio** de las tasas registradas en el periodo (si no hay, la de cierre). La diferencia se lleva a `CTA` (ajuste acumulado por conversión, patrimonio). Falta de tasa → error 400.
+- **Participación:** método `full` suma 100 % y calcula el interés minoritario (memo: (1 − %) × activos netos convertidos); `proportional` multiplica cada saldo por el %.
+- **Eliminaciones:** regla = (código a debitar, código a acreditar), p. ej. CxP intercompañía (2200) contra CxC intercompañía (1400). Se elimina el menor de ambos saldos y se informa la diferencia (conciliación intercompañía). **Ajustes manuales** balanceados por código de grupo hasta el corte (inversión vs. patrimonio, utilidades no realizadas, etc.).
+- Salida: filas por código con columna por empresa, combinado, eliminaciones, ajustes y consolidado; totales (débito = crédito), estados resumidos y NCI.
+- Permisos: `con.groups.read/manage`, `con.adjustments.manage`, `con.reports.read`; el usuario debe tener acceso a todas las empresas miembro. Licencia: módulo `con`.
+
+**Límites v1:** patrimonio de subsidiarias convertido a tasa de cierre (no se guarda tasa histórica); el interés minoritario es un dato informativo (no se reclasifica dentro del patrimonio); sin eliminación automática de inversión en subsidiaria ni de utilidades intercompañía en inventario; una sola jerarquía (sin sub-consolidaciones); sin periodos de comparación.
