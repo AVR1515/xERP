@@ -30,3 +30,8 @@ El empleado es una entidad propia (`hcm_employees`), no un `md_parties`: el SSN 
 
 **Decisión:** aprobar una corrida emite primero el evento contable y solo si el asiento queda `posted` la corrida pasa a `approved`; reintentar es seguro porque el evento es idempotente por id de corrida. El pago es un paso separado (`paid`) con su propio evento. Las líneas aprobadas son inmutables (trigger); las correcciones se hacen con una corrida nueva.
 **Consecuencias:** no pueden existir corridas aprobadas sin asiento; la configuración de cuentas es requisito previo y se informa con un error claro.
+
+## ADR-008 — Country packs declarativos con instalación idempotente
+
+**Decisión:** cada país se describe como un `CountryPack` (datos tipados) validado al arrancar e instalado por empresa y por componente (plan de cuentas, impuestos, nómina, catálogos, parámetros regionales). La instalación solo añade lo que falta y nunca sobrescribe; la versión instalada se registra por componente.
+**Consecuencias:** añadir un país no toca los módulos; las personalizaciones del cliente sobreviven a las actualizaciones; lo que la plataforma aún no produce (p. ej. un formulario legal) consta en el catálogo como `implemented: false`, de modo que el producto nunca promete cumplimiento que no tiene. No hay desinstalación automática.

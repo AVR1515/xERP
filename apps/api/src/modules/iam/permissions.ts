@@ -258,6 +258,8 @@ export const PERMISSIONS = [
   { code: 'con.groups.manage', description: 'Manage consolidation groups, members, mappings and elimination rules' },
   { code: 'con.adjustments.manage', description: 'Manage manual consolidation adjustments' },
   { code: 'con.reports.read', description: 'Run consolidated reports' },
+  { code: 'cp.packs.read', description: 'View country packs and what is installed' },
+  { code: 'cp.packs.install', description: 'Install country packs (chart of accounts, taxes, payroll figures, catalogues)' },
   { code: 'sales.portal.manage', description: 'Link users to customers for the customer portal' },
   { code: 'sales.portal.use', description: 'Use the customer portal: catalog, orders, shipments and invoices of the own customer' },
   { code: 'pos.sales.create', description: 'Ring up point-of-sale sales and sync offline sales' },
