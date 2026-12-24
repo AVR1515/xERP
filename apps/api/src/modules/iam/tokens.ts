@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 const HEADER = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
 
-export type TokenPurpose = 'access' | 'mfa';
+export type TokenPurpose = 'access' | 'mfa' | 'api';
 export interface AccessClaims { sub: string; iat: number; exp: number; iss: string; pur: TokenPurpose }
 
 export function signAccessToken(sub: string, secret: string, ttlSeconds: number, now = Date.now(), pur: TokenPurpose = 'access'): string {

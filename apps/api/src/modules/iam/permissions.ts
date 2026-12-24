@@ -8,6 +8,8 @@ export const PERMISSIONS = [
   { code: 'iam.roles.read', description: 'View roles and permissions' },
   { code: 'iam.roles.manage', description: 'Create roles and edit their permissions' },
   { code: 'iam.auth.manage', description: 'Configure sign-in providers (OIDC, SAML, LDAP)' },
+  { code: 'api.clients.read', description: 'View API clients and their usage' },
+  { code: 'api.clients.manage', description: 'Create, rotate and revoke API clients' },
   { code: 'org.companies.create', description: 'Create companies (instance-wide access only)' },
   { code: 'org.companies.read', description: 'View the active company' },
   { code: 'org.companies.update', description: 'Edit the active company' },

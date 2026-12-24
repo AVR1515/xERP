@@ -7,14 +7,16 @@ import { LdapService } from './ldap.service';
 import { SamlService } from './saml.service';
 import { AuthProvidersController, SsoController } from './sso.controller';
 import { SsoService } from './sso.service';
+import { ApiClientsController, OAuthController } from './api-access.controller';
+import { ApiAccessService } from './api-access.service';
 import { IamService } from './iam.service';
 import { ALL_PERMISSION_CODES } from './permissions';
 
 @Module({
   imports: [DiscoveryModule],
-  controllers: [AuthController, IamController, SsoController, AuthProvidersController],
-  providers: [IamService, AuthProvidersService, SsoService, LdapService, SamlService, { provide: APP_GUARD, useClass: AuthGuard }],
-  exports: [IamService],
+  controllers: [AuthController, IamController, SsoController, AuthProvidersController, OAuthController, ApiClientsController],
+  providers: [IamService, ApiAccessService, AuthProvidersService, SsoService, LdapService, SamlService, { provide: APP_GUARD, useClass: AuthGuard }],
+  exports: [IamService, ApiAccessService],
 })
 export class IamModule implements OnModuleInit {
   constructor(private readonly iam: IamService) {}
