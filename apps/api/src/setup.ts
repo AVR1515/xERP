@@ -11,6 +11,8 @@ export function configureApp(app: INestApplication): void {
   app.use((_req: unknown, res: { setHeader(k: string, v: string): void }, next: () => void) => { res.setHeader('X-API-Version', '1'); next(); });
   // File uploads arrive as the raw request body (any non-JSON content type).
   app.use('/api/v1/records', raw({ type: (req) => req.method === 'POST' && /\/attachments(\?|$)/.test(req.url ?? '') && !String(req.headers['content-type'] ?? '').includes('json'), limit: `${loadConfig().MAX_UPLOAD_MB}mb` }));
+  // Shop webhooks are verified against their exact bytes.
+  app.use('/api/v1/connectors/inbound', raw({ type: () => true, limit: '2mb' }));
   // Bulk-import files (CSV/XLSX) are raw bodies too.
   app.use('/api/v1/data/imports', raw({ type: (req) => req.method === 'POST' && /\/preview(\?|$)/.test(req.url ?? ''), limit: `${loadConfig().MAX_UPLOAD_MB}mb` }));
   app.useGlobalFilters(new GlobalExceptionFilter());

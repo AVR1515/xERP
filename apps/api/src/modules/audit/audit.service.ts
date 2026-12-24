@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { currentContext } from '../../common/request-context';
 import { uuidv7 } from '../../common/uuid';
 import { PG_POOL } from '../../db/db.module';
+import { buildPayload, isPublishable, matchesEvent, eventType } from '../integrations/events';
 
 export interface AuditEntry {
   entity: string;
@@ -48,14 +49,15 @@ export class AuditService {
   async record(e: AuditEntry, db: Pick<Pool | PoolClient, 'query'> = this.pool): Promise<void> {
     const ctx = currentContext();
     const actor = e.actor === undefined ? ctx?.actor : (e.actor ?? undefined);
+    const id = uuidv7(); const companyId = e.companyId === undefined ? (ctx?.companyId ?? null) : e.companyId;
     await db.query(
       `INSERT INTO audit_log (id, actor_user_id, actor_email, company_id, entity, entity_id, action, before, after, request_id, ip)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
-        uuidv7(),
+        id,
         actor?.id ?? null,
         actor?.email ?? null,
-        e.companyId === undefined ? (ctx?.companyId ?? null) : e.companyId,
+        companyId,
         e.entity,
         e.entityId ?? null,
         e.action,
@@ -65,6 +67,15 @@ export class AuditService {
         ctx?.ip ?? null,
       ],
     );
+    if (companyId && isPublishable(e.entity)) await this.enqueueWebhooks(db, { id, companyId, entity: e.entity, entityId: e.entityId ?? null, action: e.action, actor: actor?.email ?? null, data: e.after === undefined ? null : sanitize(e.after) });
+  }
+
+  /** Transactional outbox: the delivery rows commit (or roll back) together with the change that caused the event. */
+  private async enqueueWebhooks(db: Pick<Pool | PoolClient, 'query'>, ev: { id: string; companyId: string; entity: string; entityId: string | null; action: string; actor: string | null; data: unknown }) {
+    const eps = (await db.query('SELECT id, events FROM wh_endpoints WHERE company_id = $1 AND active', [ev.companyId])).rows as { id: string; events: string[] }[];
+    const type = eventType(ev.entity, ev.action); const hit = eps.filter((x) => matchesEvent(x.events, type)); if (!hit.length) return;
+    const payload = JSON.stringify(buildPayload(ev));
+    for (const ep of hit) await db.query('INSERT INTO wh_deliveries (id, company_id, endpoint_id, event_id, event_type, payload) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (endpoint_id, event_id) DO NOTHING', [uuidv7(), ev.companyId, ep.id, ev.id, type, payload]);
   }
 
   async search(q: AuditQuery) {

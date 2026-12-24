@@ -26,6 +26,7 @@ import { BudModule } from './modules/budgets/bud.module';
 import { TrModule } from './modules/treasury/tr.module';
 import { ConModule } from './modules/consolidation/con.module';
 import { EdiModule } from './modules/edi/edi.module';
+import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { GrcModule } from './modules/grc/grc.module';
 import { PacksModule } from './modules/packs/packs.module';
 import { PosModule } from './modules/pos/pos.module';
@@ -63,7 +64,7 @@ import { HealthController } from './health/health.controller';
     TaxModule,
     ApModule,
     ArModule, BankModule, InvModule, ProcModule, SalesModule, PosModule, HcmModule, MfgModule,
-    QaModule, MntModule, WmsModule, TmsModule, TradeModule, CrmModule, SvcModule, PrjModule, CtrModule, FaModule, BudModule, TrModule, ConModule, PacksModule, GrcModule, EdiModule, ReportsModule, FinReportsModule, PrintModule,
+    QaModule, MntModule, WmsModule, TmsModule, TradeModule, CrmModule, SvcModule, PrjModule, CtrModule, FaModule, BudModule, TrModule, ConModule, PacksModule, GrcModule, EdiModule, IntegrationsModule, ReportsModule, FinReportsModule, PrintModule,
   ],
   controllers: [HealthController],
 })

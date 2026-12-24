@@ -62,3 +62,21 @@ Sin dependencias; renueva el token solo (un minuto antes de vencer o ante un 401
 ## Seguridad
 
 Guarde el secreto en un gestor de secretos, use un cliente por integración con los alcances mínimos, rótelo periódicamente y revoque al instante ante una fuga. Siempre HTTPS en producción.
+
+## Webhooks (eventos salientes)
+
+Configure URLs en *Administración → Integraciones* o `POST /api/v1/integrations/webhooks` (`{ name, url, events: ["ar_document.post", "party.*"] }`). Cada evento llega como:
+
+```json
+{ "id": "…", "type": "ar_document.post", "occurredAt": "…", "companyId": "…", "entity": "ar_document", "entityId": "…", "action": "post", "actor": "ana@acme.com", "data": { } }
+```
+
+Verifique la firma antes de confiar en el cuerpo (Node):
+
+```ts
+const [t, v1] = header.match(/t=(\d+),v1=([0-9a-f]+)/)!.slice(1);
+const expected = crypto.createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex');
+const ok = crypto.timingSafeEqual(Buffer.from(v1, 'hex'), Buffer.from(expected, 'hex')) && Math.abs(Date.now() / 1000 - Number(t)) < 300;
+```
+
+Responda 2xx en menos de 10 s. Se reintenta a 1 min, 5 min, 30 min, 2 h y 6 h; la entrega es **al menos una vez** (deduplique por `id`).

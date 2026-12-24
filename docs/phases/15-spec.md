@@ -11,3 +11,20 @@
 - **Pantalla:** *Administración → Acceso por API*.
 
 **Límites v1:** el límite por minuto es por proceso (con varias réplicas el límite efectivo se multiplica; un contador compartido en Redis queda para despliegues multinodo); no hay alcances de solo-lectura derivados ni OAuth2 con usuario final (authorization code/PKCE); el SDK es un cliente genérico, no tiene métodos tipados por endpoint (los tipos de `apps/web/src/api/schema.d.ts` se pueden usar con `openapi-fetch`); algunas tablas antiguas guardan `created_by` sin relación a usuarios, por lo que las acciones del cliente se registran bien en auditoría pero no aparecen como un usuario humano en listados de «creado por».
+
+## T15.2 — Webhooks, bus de eventos y conectores
+
+Módulo `modules/integrations` (migración `0077_integrations.sql`; permisos `int.webhooks.*`, `int.connectors.*`; pantalla *Integraciones*).
+
+**Bus de eventos = auditoría.** Todo cambio ya pasa por `AuditService.record`; esa llamada ahora escribe, **en la misma transacción**, una fila en `wh_deliveries` por cada webhook suscrito (*outbox transaccional*): si el cambio se revierte, el evento también; si se confirma, no se pierde. El tipo de evento es `entidad.acción` (`ar_document.post`, `party.create`…); patrones `entidad.*`, `*.acción`, `*`. Nunca se publican `api_client`, `webhook*`, `connector`, `iam_auth*`, `grc_privacy*`. El cuerpo lleva el estado «después» saneado (≤ 64 KB; si es mayor `dataTruncated` y el receptor consulta la API por `entityId`).
+
+**Entrega:** un worker interno (cada 5 s; varias instancias son seguras con `FOR UPDATE SKIP LOCKED` y arrendamiento de 2 min) hace `POST` con `X-Xerp-Signature: t=…,v1=HMAC-SHA256("t.cuerpo")`, `X-Xerp-Event`, `X-Xerp-Delivery`. Éxito = 2xx. Reintentos a 1 min, 5 min, 30 min, 2 h, 6 h y luego *fallida* (reenvío manual disponible). Tras 30 fallos consecutivos el webhook se desactiva solo. Secreto `whsec_…` cifrado, visible una vez, rotable. `POST …/test` envía un `ping`. Las entregas viejas se purgan a los 30 días.
+
+**Protección SSRF** (`net-guard.ts`): solo `https://`, sin credenciales en la URL, y el destino se valida **al conectar** (sin ventana de DNS-rebinding), rechazando loopback, privadas, link-local/metadatos de nube, CGNAT y multicast; no se siguen redirecciones. `OUTBOUND_ALLOW_PRIVATE=true` lo relaja para destinos on-premise.
+
+**Conectores** (`conn_connections`, secretos cifrados, bitácora por conexión, prueba de conexión):
+- **Almacenamiento compatible con S3** (AWS, Cloudflare R2, MinIO): firma SigV4 propia, validada con el vector oficial de AWS; subir objeto y listar.
+- **Correo SMTP por empresa:** probar y enviar.
+- **Tiendas en línea (Shopify y WooCommerce):** URL pública `/api/v1/connectors/inbound/:id` autenticada solo por la **firma HMAC** del cuerpo; cada pedido crea un **pedido de venta en borrador** (cliente por correo o cliente genérico, artículos por SKU, precio de la tienda sin descuentos automáticos), **idempotente** por pedido de la tienda; SKU desconocido → 422 sin crear nada; también importación manual para reproducir un webhook perdido.
+
+**Límites v1:** no hay conector bancario en vivo (Plaid/MX exigen contrato y credenciales del cliente); los bancos siguen por archivos (OFX/BAI2/CSV, NACHA, Positive Pay); no hay filtros por contenido del evento ni transformaciones; el estado de pedidos no se devuelve a la tienda (solo entrada); los webhooks de eventos de otras empresas nunca se mezclan (todo va por `company_id`), pero la entrega es *al menos una vez*: el receptor debe deduplicar por `X-Xerp-Delivery`/`id` del evento.
