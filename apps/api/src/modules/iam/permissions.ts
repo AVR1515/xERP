@@ -260,6 +260,7 @@ export const PERMISSIONS = [
   { code: 'con.reports.read', description: 'Run consolidated reports' },
   { code: 'cp.packs.read', description: 'View country packs and what is installed' },
   { code: 'cp.packs.install', description: 'Install country packs (chart of accounts, taxes, payroll figures, catalogues)' },
+  { code: 'cp.reports.read', description: 'Run country-pack legal returns (sales/IVU tax return, Form 940)' },
   { code: 'sales.portal.manage', description: 'Link users to customers for the customer portal' },
   { code: 'sales.portal.use', description: 'Use the customer portal: catalog, orders, shipments and invoices of the own customer' },
   { code: 'pos.sales.create', description: 'Ring up point-of-sale sales and sync offline sales' },

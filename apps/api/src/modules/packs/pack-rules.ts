@@ -13,7 +13,7 @@ export function validatePack(p: CountryPack): string[] {
   if (p.tax) { const js = new Set(p.tax.jurisdictions.map((j) => j.code)); dup('tax jurisdictions', p.tax.jurisdictions.map((j) => j.code)); dup('tax codes', p.tax.codes.map((c) => c.code));
     for (const r of p.tax.rates) { if (!js.has(r.jurisdiction)) e.push(`tax: rate "${r.name}" references unknown jurisdiction ${r.jurisdiction}`); const v = new Decimal(r.rate); if (v.lt(0) || v.gt(1)) e.push(`tax: rate "${r.name}" must be a fraction between 0 and 1`); if (!r.types.length) e.push(`tax: rate "${r.name}" has no tax type`); }
     if (p.coa) { const codes = new Set(p.coa.accounts.map((a) => a[0])); for (const [t, acc] of Object.entries(p.tax.liabilityAccounts)) if (acc && !codes.has(acc)) e.push(`tax: liability account ${acc} (${t}) is not in the pack chart`); } }
-  for (const [k, items] of [['reports', p.reports], ['payments', p.payments], ['documents', p.documents]] as const) if (items) { dup(k, items.map((i) => i.code)); for (const i of items) { if (i.implemented && !i.handler) e.push(`${k}: ${i.code} is implemented but names no handler`); } }
+  for (const [k, items] of [['reports', p.reports], ['payments', p.payments], ['documents', p.documents]] as const) if (items) { dup(k, items.map((i) => i.code)); for (const i of items) { if (i.implemented && !i.handler) e.push(`${k}: ${i.code} is implemented but names no handler`); if (i.endpoint && !i.endpoint.startsWith('/api/v1/')) e.push(`${k}: ${i.code} endpoint must start with /api/v1/`); } }
   return e;
 }
 /** Components a pack provides, in install order. */

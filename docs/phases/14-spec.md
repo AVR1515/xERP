@@ -25,3 +25,17 @@
 **Paquetes incluidos (base, v0.1.0):** `US` (GAAP, ventas/uso por estado, retenciones federales/estatales, NACHA, plantillas) y `PR` (IVU estatal 10.5 % + municipal 1 %, retención de Hacienda, SINOT/Choferil, ACH, español por defecto). Los reportes legales que aún no existen quedan en el catálogo como *Planificado* (`implemented: false`); T14.2 los implementa.
 
 **Límites v1:** no hay desinstalación ni migración de datos entre versiones de un paquete (solo se añade lo que falta); las tasas y cifras de nómina son valores iniciales que el cliente debe verificar; el componente `documents` y `settings` es catálogo/parámetros: las plantillas de impresión siguen siendo las de T1.x.
+
+## T14.2 — Paquetes US y PR completos (v0.2.0)
+
+**Enfoque:** gran parte de lo legal ya existía en los módulos (941/941-PR, W-2/W-2PR, planilla trimestral PR, 1099, 480.6, NACHA). T14.2 cierra los huecos y **conecta el catálogo del paquete con su implementación**: cada entrada `implemented: true` nombra su `handler` y su `endpoint` y la pantalla puede ejecutarla.
+
+**Reportes nuevos** (`apps/api/src/modules/packs/return-rules.ts`, `pack-reports.service.ts`; permiso `cp.reports.read`):
+- `GET cp/reports/sales-tax-return?from&to` (US) y `GET cp/reports/ivu-return?from&to` (PR, planilla mensual de IVU/SURI): a partir de los documentos de CxC **publicados** en el periodo y su desglose por jurisdicción (`ar_document_taxes`): ventas gravadas e impuesto cobrado por jurisdicción/tasa (IVU estatal 10.5 % y municipal 1 % por separado), ventas exentas (con certificado), ventas brutas, impuesto de uso autoliquidado de CxP, impuesto pagado a proveedores (informativo) y **total a pagar**. Las notas de crédito restan. Importes en moneda base. La región PR se determina por jurisdicción `US-PR*` o por `shipTo.state = PR`.
+- `GET cp/reports/form-940?year`: pagos totales, pagos sobre la base salarial, salarios sujetos a FUTA (tope por empleado, base de la configuración del año), impuesto FUTA y pasivo por trimestre, desde corridas aprobadas. Los empleados de PR quedan fuera de FUTA.
+
+**Catálogo conectado:** US — sales-tax-return, 941, 940, W-2/W-3, 1099-NEC/MISC, estados financieros, NACHA, plantillas. PR — IVU (SURI), 941-PR, 499R-1 (planilla trimestral: retención, SINOT, Choferil, Fondo), W-2PR/499R-2, 480.6A/B, estados financieros, NACHA, plantillas, español por defecto. Los reportes del catálogo se **actualizan con la versión del paquete** al re-aplicarlo (los parámetros regionales del cliente nunca se sobrescriben). Ambos paquetes suben a **0.2.0**, por lo que las empresas con 0.1.0 verán «actualización disponible».
+
+**Pantalla:** en *Paquetes de país*, cada reporte disponible tiene **Ejecutar** (parámetros año / trimestre / desde-hasta) y muestra totales y tablas.
+
+**Límites v1 (declarados, no ocultos):** los reportes entregan los **datos** de cada formulario; no generan el PDF oficial ni el archivo de presentación electrónica (e-file del IRS, SURI, SSA/EFW2) — eso depende de credenciales y esquemas que cambian cada año; el número de seguro social sale siempre enmascarado (el archivo e-file requeriría descifrarlo con auditoría); el IVU/impuesto de ventas no aplica créditos por impuesto pagado en compras ni topes de «sourcing» multi-estado; FUTA usa la tasa neta y no modela estados con reducción de crédito; tasas, tramos y cifras de nómina son valores iniciales a verificar cada año; el Fondo del Seguro del Estado de PR queda sin tasa configurada (advertencia en nómina) hasta que el cliente la ingrese.

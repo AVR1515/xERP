@@ -14,7 +14,7 @@ export interface PackTax {
 }
 export interface PackPayroll { region: 'US' | 'PR'; config: (year: number) => TaxConfig }
 /** A catalogue entry: something the country needs. `implemented` tells whether the platform can already produce it (`handler` names the producer). */
-export interface PackItem { code: string; name: string; description?: string; frequency?: 'monthly' | 'quarterly' | 'annual' | 'on_demand'; implemented: boolean; handler?: string }
+export interface PackItem { code: string; name: string; description?: string; frequency?: 'monthly' | 'quarterly' | 'annual' | 'on_demand'; implemented: boolean; handler?: string; endpoint?: string; params?: ('year' | 'quarter' | 'from' | 'to')[] }
 export interface CountryPack {
   code: string; name: string; country: string; currency: string; languages: string[]; version: string; description: string;
   coa?: PackCoa; tax?: PackTax; payroll?: PackPayroll; reports?: PackItem[]; payments?: PackItem[]; documents?: PackItem[];

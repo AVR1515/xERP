@@ -58,11 +58,12 @@ export class PacksService {
     if (comp === 'payroll') { const year = opts.taxYear ?? new Date().getUTCFullYear(); const r = await c.query('INSERT INTO hcm_tax_years (id, company_id, tax_year, config) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [uuidv7(), companyId, year, JSON.stringify(p.payroll!.config(year))]); return { taxYear: year, created: r.rowCount ?? 0 }; }
     if (comp === 'settings') { let added = 0; for (const [k, v] of Object.entries(p.settings!)) added += await this.item(companyId, p.code, 'setting', k, k, { value: v }, c); return { added }; }
     const kind = comp === 'reports' ? 'report' : comp === 'payments' ? 'payment_format' : 'document'; const items: PackItem[] = comp === 'reports' ? p.reports! : comp === 'payments' ? p.payments! : p.documents!;
-    let added = 0; for (const i of items) added += await this.item(companyId, p.code, kind, i.code, i.name, { description: i.description ?? null, frequency: i.frequency ?? null, implemented: i.implemented, handler: i.handler ?? null }, c);
+    let added = 0; for (const i of items) added += await this.item(companyId, p.code, kind, i.code, i.name, { description: i.description ?? null, frequency: i.frequency ?? null, implemented: i.implemented, handler: i.handler ?? null, endpoint: i.endpoint ?? null, params: i.params ?? [] }, c, true);
     return { added, total: items.length };
   }
-  private async item(companyId: string, pack: string, kind: string, code: string, name: string, data: object, c: PoolClient): Promise<number> {
-    const r = await c.query('INSERT INTO cp_items (id, company_id, pack_code, kind, code, name, data) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (company_id, pack_code, kind, code) DO NOTHING', [uuidv7(), companyId, pack, kind, code, name, JSON.stringify(data)]); return r.rowCount ?? 0;
+  /** Catalogue entries belong to the pack and follow its version (`refresh`); settings belong to the customer and are never overwritten. Returns the number of rows added or changed. */
+  private async item(companyId: string, pack: string, kind: string, code: string, name: string, data: object, c: PoolClient, refresh = false): Promise<number> {
+    const r = await c.query(`INSERT INTO cp_items (id, company_id, pack_code, kind, code, name, data) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (company_id, pack_code, kind, code) ${refresh ? 'DO UPDATE SET name = EXCLUDED.name, data = EXCLUDED.data WHERE cp_items.name IS DISTINCT FROM EXCLUDED.name OR cp_items.data IS DISTINCT FROM EXCLUDED.data' : 'DO NOTHING'}`, [uuidv7(), companyId, pack, kind, code, name, JSON.stringify(data)]); return r.rowCount ?? 0;
   }
   private async applyCoa(companyId: string, p: CountryPack, c: PoolClient): Promise<Row> {
     const ids = new Map((await this.q('SELECT code, id FROM gl_accounts WHERE company_id = $1 AND deleted_at IS NULL', [companyId], c)).map((r) => [r.code as string, r.id as string])); let added = 0;
