@@ -214,7 +214,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T14.1** Framework de country-pack (impuestos, plan de cuentas, reportes legales, nómina, formatos de pago/documentos). · needs: Fases 4, 9
 - [x] **T14.2** Paquete **US** completo y paquete **PR** completo (IVU, SURI, 480.x, nómina PR). · needs: T14.1
 - [x] **T14.3** Cumplimiento: SOX (controles y segregación), privacidad (CCPA y leyes estatales), retención de datos, informes de auditoría externa. · needs: Fase 1
-- [ ] **T14.4** Facturación electrónica/EDI (X12 850/810/856) y formatos bancarios. · needs: Fases 4, 6, 7
+- [x] **T14.4** Facturación electrónica/EDI (X12 850/810/856) y formatos bancarios. · needs: Fases 4, 6, 7
 
 ### FASE 15 — Plataforma de extensibilidad
 - [ ] **T15.1** API pública versionada, claves/OAuth2, límites de uso, SDK TypeScript y documentación. · needs: Fase 1
