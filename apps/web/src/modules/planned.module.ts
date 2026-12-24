@@ -4,5 +4,4 @@ import { defineModule } from '../shell/module';
 export default [
   defineModule({ id: 'ap', group: 'finance', label: 'nav.ap', licenseModule: 'ap', planned: true }),
   defineModule({ id: 'ar', group: 'finance', label: 'nav.ar', licenseModule: 'ar', planned: true }),
-  defineModule({ id: 'grc', group: 'governance', label: 'nav.grc', licenseModule: 'grc', planned: true }),
 ];
