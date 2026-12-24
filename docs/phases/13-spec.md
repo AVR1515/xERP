@@ -33,3 +33,18 @@
 - Permisos: `bud.budgets.read/manage/approve`, `bud.encumbrances.read/manage`. Licencia: módulo `bud`.
 
 **Límites v1:** el control bloquea compromisos, **no** el posteo de asientos ni facturas directas en el GL; sin flujo de aprobación multinivel del presupuesto, sin presupuestos por fondo/dimensión ni por proyecto, sin conversión de moneda en presupuestos (moneda base), y la sincronización de OC es por llamada (sin disparo automático desde Compras).
+
+## T13.3 — Tesorería
+
+**Alcance:** flujo de caja proyectado semanal, préstamos con tabla de amortización, inversiones a plazo y contratos forward de divisas con exposición cambiaria.
+
+**Modelo (`0070_treasury.sql`):** `tr_loans` + `tr_loan_payments`, `tr_investments`, `tr_hedges`, `tr_cash_items`. Todos los asientos pasan por el motor de contabilización (`tr.loan.disbursed`, `tr.loan.payment`, `tr.investment.purchased`, `tr.investment.matured`, `tr.hedge.settled`).
+
+**Reglas:**
+- **Flujo de caja** (`GET tr/forecast?from&weeks&minCash&arDelayDays`): saldo inicial = saldo contable (base) de las cuentas bancarias activas a la fecha; semanas desde `from`. Entradas: facturas AR (invoice/debit note publicadas) por vencimiento + días de demora de cobro; inversiones al vencimiento (capital + interés). Salidas: facturas AP (neto de retención, aplicado y pagado) por vencimiento, cuotas de préstamo pendientes. Más partidas manuales. Lo vencido cae en la semana 1; lo posterior al horizonte se omite. Devuelve cierre semanal, saldo mínimo y semanas bajo la caja mínima. Importes en moneda base (`exchange_rate` del documento).
+- **Préstamos:** anualidad (cuota fija), capital igual o solo interés, cuotas mensuales ancladas a la fecha de inicio (ajuste de fin de mes); la última cuota absorbe el redondeo y el saldo cierra en 0. Desembolso: Dr banco / Cr pasivo y congela la tabla. Pago de cuota: Dr pasivo (capital) + Dr gasto por interés / Cr banco; las cuotas se pagan en orden; al pagar la última el préstamo queda `closed`.
+- **Inversiones:** interés simple actual/365; compra (Dr inversión / Cr banco), devengado a la fecha y vencimiento (Dr banco por capital + interés / Cr inversión / Cr ingreso por interés); no vence antes de la fecha pactada y el interés recibido puede ajustarse.
+- **Forwards:** compra o venta de divisa extranjera (no la base) con tasa pactada; valuación a mercado con la última tasa de `loc_exchange_rates`; liquidación **neta** de la ganancia/pérdida contra la tasa de liquidación (Dr/Cr banco contra cuenta de ganancia/pérdida cambiaria). Exposición por moneda = por cobrar − por pagar (facturas abiertas en divisa) frente a las posiciones forward (vender cubre posición larga, comprar cubre posición corta).
+- Permisos: `tr.forecast.read/manage`, `tr.loans.read/manage/pay`, `tr.investments.read/manage`, `tr.hedges.read/manage`. Licencia: módulo `tr`.
+
+**Límites v1:** sin pagos anticipados ni refinanciamiento de préstamos, sin devengo mensual de intereses (se reconoce al pagar/vencer), sin inversiones de renta variable ni amortización de primas/descuentos, sin contabilidad de cobertura (hedge accounting) ni valuación contable del forward no realizado, liquidación solo neta, y el flujo no incluye nómina, impuestos ni ventas/compras proyectadas sin documento (se cargan como partidas manuales).
