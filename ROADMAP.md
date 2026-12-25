@@ -221,7 +221,7 @@ Formato: `[ ] ID — descripción` · `needs:` dependencias · **Done when:** cr
 - [x] **T15.2** Webhooks y bus de eventos configurable; conectores (correo, bancos, e-commerce, almacenamiento). · needs: T15.1
 - [x] **T15.3** Constructor de flujos y formularios sin código; reglas de negocio configurables. · needs: T1.9, T1.8
 - [x] **T15.4** Sistema de plugins/extensiones con sandbox, permisos y licencias. · needs: T15.1
-- [ ] **T15.5** Portales de clientes, proveedores y empleados. · needs: T15.1
+- [x] **T15.5** Portales de clientes, proveedores y empleados. · needs: T15.1
 
 ### FASE 16 — Inteligencia y movilidad
 - [ ] **T16.1** BI avanzado: modelo semántico, reportes ad-hoc de usuario final, cubos. · needs: Fase 8

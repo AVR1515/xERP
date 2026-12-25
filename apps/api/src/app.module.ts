@@ -37,6 +37,7 @@ import { PrintModule } from './modules/print/print.module';
 import { ArModule } from './modules/ar/ar.module';
 import { GlModule } from './modules/gl/gl.module';
 import { MasterdataModule } from './modules/masterdata/masterdata.module';
+import { PortalHubModule } from './modules/portal/portal.module';
 import { PluginsModule } from './modules/plugins/plugins.module';
 import { NoCodeModule } from './modules/nocode/nocode.module';
 import { WorkflowModule } from './modules/workflow/workflow.module';
@@ -63,6 +64,7 @@ import { HealthController } from './health/health.controller';
     WorkflowModule,
     NoCodeModule,
     PluginsModule,
+    PortalHubModule,
     MasterdataModule,
     GlModule,
     TaxModule,

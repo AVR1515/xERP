@@ -54,3 +54,15 @@ Módulo `modules/plugins` (migración `0079_plugins.sql`; permisos `plugins.item
 **Ejecución.** Se invocan como acción `plugin` de una regla de T15.3 (reaccionan a cualquier evento, también a envíos de formularios) o manualmente; cada ejecución queda en `plg_runs` con estado, duración, `xerp.log` y error. Los fallos del plugin nunca afectan a la operación que los originó.
 
 **Límites v1:** no hay hooks síncronos que veten operaciones; no hay UI propia de plugins ni pantallas inyectadas; sin lectura libre de datos del ERP (solo el evento recibido y lo que el host exponga); no hay mercado/catálogo en línea, el paquete se pega o se envía a la API; el límite de CPU es por ejecución, no por empresa.
+
+## T15.5 — Portales de clientes, proveedores y empleados
+
+Los tres portales ya existían como autoservicio por módulo (clientes: catálogo/pedidos/envíos/facturas · proveedores: RFQ/cotizaciones/OC/facturas · empleados: perfil/recibos/saldos). T15.5 los **unifica y completa** con el módulo `modules/portal` (migración `0080_portal_hub.sql`; permisos `portal.hub.use`, `portal.users.manage`, `portal.inbox.manage`).
+
+- **Alta de usuarios externos por invitación.** El personal invita a un contacto de un cliente o proveedor; se envía un correo (cola `platform_email_outbox`) con un enlace de un solo uso (token de 256 bits, solo se guarda su hash; 7 días; una invitación nueva anula la anterior). La página pública `#/portal-invite/<token>` fija la contraseña (política de IAM) y crea la cuenta con el rol de sistema `portal_customer`/`portal_supplier` **limitado a esa empresa**, ligada a su cliente/proveedor. Desactivar la cuenta quita vínculo, rol y sesiones al instante.
+- **Hub** (`GET portal/hub`): qué portales tiene el usuario en la empresa activa (cliente, proveedor, empleado si tiene `hcm.portal.self`) y cuántas conversaciones esperan su respuesta.
+- **Cuenta del cliente** (`portal/customer/account`): facturas abiertas con días de atraso, notas de crédito, pagos sin aplicar y saldo; solo de su propio cliente.
+- **Mensajería** cliente/proveedor ↔ empresa: hilos por tercero (cada usuario ve solo los hilos de su tercero), bandeja del personal con prioridad a lo pendiente de responder, respuesta con cierre opcional y notificación (+correo) al usuario. Todo auditado.
+- **Pantallas:** *Mi portal* (tarjetas de portales, saldo, facturas abiertas, mensajes) para externos y *Portales externos* (bandeja, invitaciones, cuentas) para el personal.
+
+**Límites v1:** sin pasarela de pago en línea (el portal muestra saldos, no cobra); sin adjuntos en los mensajes; los usuarios externos usan la misma aplicación con un menú reducido por permisos (no hay una aplicación separada con marca propia por cliente); un usuario externo = un solo tercero por tipo y empresa; la invitación de empleados sigue siendo por alta normal de usuario (RR. HH.).

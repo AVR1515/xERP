@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { logout, request, setCompany, useSession, type Company } from './api/session';
 import { useI18n } from './i18n';
 import { Login } from './Login';
+import { InvitePage } from './portal/PortalHub';
 import { Bell } from './shell/Bell';
 import { loadModules, buildNav } from './shell/registry';
 import { navigate, useRoute } from './shell/router';
@@ -16,6 +17,8 @@ const MODULES = loadModules(import.meta.glob('./modules/*.module.{ts,tsx}', { ea
 export function App() {
   const session = useSession();
   if (!session.ready) return null;
+  const invite = /^#\/portal-invite\/([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (invite) return <InvitePage token={invite[1]!} />;
   if (!session.me) return <Login />;
   return <Shell />;
 }
