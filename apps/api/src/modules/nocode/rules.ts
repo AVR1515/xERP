@@ -48,6 +48,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('notify'), userId: z.string().uuid().optional(), toActor: z.boolean().optional(), title: tpl, body: z.string().max(1000).optional() }).strict().refine((a) => !!a.userId !== !!a.toActor, 'Choose userId or toActor'),
   z.object({ type: z.literal('start_approval'), amountField: z.string().regex(PATH).optional(), summary: z.string().max(200).optional() }).strict(),
   z.object({ type: z.literal('set_custom_field'), key: z.string().regex(/^[a-z][a-z0-9_]{0,59}$/), value: z.union([z.string().max(500), z.number(), z.boolean()]) }).strict(),
+  z.object({ type: z.literal('plugin'), key: z.string().regex(/^[a-z][a-z0-9-]{2,39}$/) }).strict(),
   z.object({ type: z.literal('http'), url: z.string().url().max(500) }).strict(),
 ]);
 export type Action = z.infer<typeof actionSchema>;

@@ -10,6 +10,7 @@ import { OutboundError, safeRequest } from '../integrations/net-guard';
 import type { AuthUser } from '../iam/iam.service';
 import { CustomFieldsService } from '../platform/custom-fields.service';
 import { PlatformService } from '../platform/platform.service';
+import { PluginsService } from '../plugins/plugins.service';
 import { ApprovalsService } from '../workflow/approvals.service';
 import { checkFields, fieldsSchema, validateSubmission, type FormField } from './forms';
 import { actionSchema, checkCond, condSchema, evaluate, getPath, render, triggerSchema, type Action, type Cond } from './rules';
@@ -28,7 +29,7 @@ const EXCLUDED = /^(rule|br_|form_def|automation)/;
 @Injectable()
 export class NoCodeService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout; private busy = false;
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly cf: CustomFieldsService, private readonly approvals: ApprovalsService, private readonly platform: PlatformService) {}
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, private readonly audit: AuditService, private readonly cf: CustomFieldsService, private readonly approvals: ApprovalsService, private readonly platform: PlatformService, private readonly plugins: PluginsService) {}
   onModuleInit() { if (loadConfig().NODE_ENV === 'test') return; this.timer = setInterval(() => { if (this.busy) return; this.busy = true; this.runPending().catch(() => undefined).finally(() => { this.busy = false; }); }, 5000); this.timer.unref(); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
   private q(sql: string, p: unknown[] = []) { return this.pool.query(sql, p).then((r) => r.rows as Row[]); }
@@ -88,7 +89,7 @@ export class NoCodeService implements OnModuleInit, OnModuleDestroy {
     const type = `${ev.entity}.${ev.action}`; const triggered = matchesEvent([r.trigger as string], type); const matched = triggered && evaluate(r.conditions as Cond | null, ctx);
     return { triggered, matched, actions: matched ? (r.actions as Action[]).map((a) => this.describe(a, ctx)) : [] };
   }
-  private describe(a: Action, ctx: unknown) { return a.type === 'notify' ? { ...a, title: render(a.title, ctx), body: a.body ? render(a.body, ctx) : undefined } : a.type === 'http' ? a : a.type === 'start_approval' ? { ...a, summary: a.summary ? render(a.summary, ctx) : undefined } : a; }
+  private describe(a: Action, ctx: unknown) { return a.type === 'notify' ? { ...a, title: render(a.title, ctx), body: a.body ? render(a.body, ctx) : undefined } : a.type === 'http' || a.type === 'plugin' ? a : a.type === 'start_approval' ? { ...a, summary: a.summary ? render(a.summary, ctx) : undefined } : a; }
 
   // ---- engine -----------------------------------------------------------------------------------------------------------------
   /** Reads new audit events per company in order and runs the matching active rules. Returns how many rule executions happened. */
@@ -132,6 +133,7 @@ export class NoCodeService implements OnModuleInit, OnModuleDestroy {
       case 'set_custom_field': {
         if (!entityId) throw new Error('The event has no record id'); await this.cf.set(companyId, ctx.entity as string, entityId, { [a.key]: a.value }); return { key: a.key };
       }
+      case 'plugin': { const r = await this.plugins.invoke(companyId, a.key, { ...ctx, companyId }, 'rule'); if (!r.ok) throw new Error(r.error ?? 'Plugin failed'); return { key: a.key, durationMs: r.durationMs }; }
       case 'http': {
         try { const res = await safeRequest(a.url, { method: 'POST', allowPrivate: loadConfig().OUTBOUND_ALLOW_PRIVATE === 'true', timeoutMs: 10_000, maxBytes: 2048, headers: { 'Content-Type': 'application/json', 'User-Agent': 'xERP-Rules/1' }, body: JSON.stringify({ rule: true, ...ctx, companyId }) }); if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`); return { status: res.status }; }
         catch (x) { throw x instanceof OutboundError ? new Error(x.message) : x; }

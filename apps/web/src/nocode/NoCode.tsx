@@ -13,7 +13,7 @@ const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const when = (v: unknown) => s(v).slice(0, 16).replace('T', ' ');
 const TYPES = ['text', 'number', 'date', 'boolean', 'select'];
 const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'exists', 'empty'];
-const ACTIONS = ['notify', 'set_custom_field', 'start_approval', 'http'];
+const ACTIONS = ['notify', 'set_custom_field', 'start_approval', 'http', 'plugin'];
 interface FField { key: string; label: string; type: string; required: boolean; options: string }
 
 export function NoCodePage() {
@@ -24,7 +24,7 @@ export function NoCodePage() {
   const [rd, setRd] = useState<Record<string, string> | null>(null); const [runs, setRuns] = useState<Row[] | null>(null);
   const run = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); await qc.invalidateQueries(); return true; } catch (e) { setErr((e as Error).message); return false; } };
   const saveForm = async () => { if (!fd) return; if (await run(() => request('POST', '/api/v1/nocode/forms', { code: fd.code, name: fd.name, fields: fd.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, required: f.required, config: f.type === 'select' ? { options: f.options.split(',').map((o) => o.trim()).filter(Boolean) } : {} })) }))) setFd(null); };
-  const saveRule = async () => { if (!rd) return; const action: Row = rd.action === 'notify' ? { type: 'notify', toActor: true, title: rd.title } : rd.action === 'set_custom_field' ? { type: 'set_custom_field', key: rd.key, value: rd.value } : rd.action === 'http' ? { type: 'http', url: rd.url } : { type: 'start_approval', summary: rd.title };
+  const saveRule = async () => { if (!rd) return; const action: Row = rd.action === 'notify' ? { type: 'notify', toActor: true, title: rd.title } : rd.action === 'set_custom_field' ? { type: 'set_custom_field', key: rd.key, value: rd.value } : rd.action === 'http' ? { type: 'http', url: rd.url } : rd.action === 'plugin' ? { type: 'plugin', key: rd.key } : { type: 'start_approval', summary: rd.title };
     if (await run(() => request('POST', '/api/v1/nocode/rules', { name: rd.name, trigger: rd.trigger, ...(rd.field ? { conditions: { field: rd.field, op: rd.op, ...(['exists', 'empty'].includes(rd.op ?? '') ? {} : { value: rd.value2 }) } } : {}), actions: [action] }))) setRd(null); };
   return (
     <div className="page">
@@ -63,6 +63,7 @@ export function NoCodePage() {
         <TextField label={t(k('nc.when'))} value={rd.field ?? ''} onChange={(v) => setRd({ ...rd, field: v })} hint="after.legal_name · after.total" />
         {rd.field && <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 8 }}><SelectField label={t(k('nc.op'))} value={rd.op ?? 'eq'} onChange={(v) => setRd({ ...rd, op: v })} options={OPS.map((x) => ({ value: x, label: x }))} /><TextField label={t(k('nc.value'))} value={rd.value2 ?? ''} onChange={(v) => setRd({ ...rd, value2: v })} /></div>}
         <SelectField label={t(k('nc.then'))} value={rd.action ?? 'notify'} onChange={(v) => setRd({ ...rd, action: v })} options={ACTIONS.map((x) => ({ value: x, label: x }))} />
+        {rd.action === 'plugin' && <TextField label="plugin key" value={rd.key ?? ''} onChange={(v) => setRd({ ...rd, key: v })} />}
         {rd.action === 'set_custom_field' && <><TextField label="key" value={rd.key ?? ''} onChange={(v) => setRd({ ...rd, key: v })} /><TextField label={t(k('nc.value'))} value={rd.value ?? ''} onChange={(v) => setRd({ ...rd, value: v })} /></>}
         {rd.action === 'http' && <TextField label="URL (https)" value={rd.url ?? ''} onChange={(v) => setRd({ ...rd, url: v })} />}
         {(rd.action === 'notify' || rd.action === 'start_approval') && <TextField label={t(k('nc.message'))} value={rd.title ?? ''} onChange={(v) => setRd({ ...rd, title: v })} hint="{{after.legal_name}}" />}

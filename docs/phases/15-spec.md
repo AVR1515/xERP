@@ -40,3 +40,17 @@ Módulo `modules/nocode` (migración `0078_nocode.sql`; permisos `nocode.forms.r
 **Motor.** Lee la auditoría en orden por empresa con un cursor (`br_cursor`) cada 5 s y bloqueo consultivo (una sola instancia procesa); **una regla solo ve eventos posteriores a su creación**. Anti-bucle: una regla que se ejecuta más de 200 veces por hora se **pausa sola** con motivo visible. No pueden disparar reglas los eventos de claves de API, webhooks, conectores ni de las propias reglas.
 
 **Límites v1:** las reglas reaccionan *después* del hecho (no bloquean ni validan antes de guardar); no hay bifurcaciones paralelas ni esperas/temporizadores dentro de un flujo (la aprobación multinivel con escalamiento se modela con las políticas de T1.9); las plantillas solo interpolan texto; el editor visual es por formulario, no un lienzo de nodos.
+
+## T15.4 — Plugins y extensiones con sandbox, permisos y licencias
+
+Módulo `modules/plugins` (migración `0079_plugins.sql`; permisos `plugins.items.read|manage`, `plugins.publishers.manage`; pantalla *Plugins y extensiones*).
+
+**Sandbox real.** El código del plugin corre en **QuickJS compilado a WebAssembly** (`quickjs-emscripten`), no en `vm` de Node (que no es una frontera de seguridad). Dentro no existen `process`, `require`, `fetch`, `Buffer` ni el reino del host: la única puerta es `xerp.*`, que intercambia solo cadenas JSON. Límites por ejecución: 16 MB de memoria, pila de 512 KB, 1 s de CPU (interrupción), 15 s de reloj, 50 llamadas al host. Un plugin exporta `handle(event)` (asíncrono) y devuelve JSON.
+
+**API para plugins (`xerp`).** `log`, `kv.get|set|delete` (almacenamiento propio por plugin: 100 claves, 100 KB), `notify` (≤5 por ejecución), `http.post` (solo `https` o hosts **declarados en el manifiesto**, ≤5 por ejecución, con la guarda SSRF de T15.2), `customFields.set`. Cada llamada exige el permiso **concedido** al instalar (`kv`, `notify`, `http`, `customfields.write`); conceder es un acto explícito y nunca puede exceder lo declarado.
+
+**Confianza y licencias.** El paquete `{manifest, code, signature}` se firma con **Ed25519** sobre `sha256(manifest + código)`; la empresa mantiene una lista de **editores de confianza** (clave pública). Un paquete con editor se rechaza si el editor no es de confianza o la firma no coincide (código alterado); sin editor solo se instala con confirmación explícita `allowUnsigned`. Un plugin con `licensed: true` necesita un **token de licencia** firmado por el mismo editor (`plugin`, `companyId`, `expires`): se valida al instalar y en cada ejecución, y se renueva con `POST plugins/:key/license`. Actualizar exige versión mayor (semver) y conserva el almacenamiento. Todo se audita (instalar/actualizar/habilitar/licenciar/desinstalar, hash del código).
+
+**Ejecución.** Se invocan como acción `plugin` de una regla de T15.3 (reaccionan a cualquier evento, también a envíos de formularios) o manualmente; cada ejecución queda en `plg_runs` con estado, duración, `xerp.log` y error. Los fallos del plugin nunca afectan a la operación que los originó.
+
+**Límites v1:** no hay hooks síncronos que veten operaciones; no hay UI propia de plugins ni pantallas inyectadas; sin lectura libre de datos del ERP (solo el evento recibido y lo que el host exponga); no hay mercado/catálogo en línea, el paquete se pega o se envía a la API; el límite de CPU es por ejecución, no por empresa.
